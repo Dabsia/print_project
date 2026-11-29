@@ -1,12 +1,40 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthLayout from '../../components/auth/AuthLayout'
 import TextInput from '../../components/auth/TextInput'
 import PasswordInput from '../../components/auth/PasswordInput'
+import FormMessage from '../../components/auth/FormMessage'
 import Button from '../../components/Button'
+import { useAuth } from '../../auth/AuthContext'
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  const Authenticate = () => {navigate('/dashboard')}
+  const location = useLocation()
+  const { login } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  // Only follow redirects back into this app, never to another site.
+  const from = typeof location.state?.from === 'string' && location.state.from.startsWith('/') && !location.state.from.startsWith('//')
+    ? location.state.from
+    : '/dashboard'
+  const notice = location.state?.notice
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      await login(email, password)
+      navigate(from, { replace: true })
+    } catch (err) {
+      setError(err.message)
+      setSubmitting(false)
+    }
+  }
+
   return (
     <AuthLayout>
       <div className="text-center">
@@ -18,18 +46,19 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <form
-        className="mt-7 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-        }}
-      >
+      <form className="mt-7 space-y-4" onSubmit={handleSubmit} noValidate>
+        {notice && !error && <FormMessage tone="success">{notice}</FormMessage>}
+        <FormMessage>{error}</FormMessage>
+
         <TextInput
           id="login-email"
           label="Email Address"
           type="email"
           placeholder="name@university.edu"
           autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
         />
 
         <div>
@@ -38,6 +67,9 @@ export default function LoginPage() {
             label="Password"
             placeholder="••••••••"
             autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
           />
           <div className="mt-2 text-right">
             <Link
@@ -50,7 +82,9 @@ export default function LoginPage() {
         </div>
 
         <div className="pt-1">
-          <Button onClick = {Authenticate} type="submit">Log In</Button>
+          <Button type="submit" disabled={submitting || !email || !password}>
+            {submitting ? 'Logging in…' : 'Log In'}
+          </Button>
         </div>
       </form>
 

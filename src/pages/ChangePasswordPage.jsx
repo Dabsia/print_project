@@ -2,6 +2,9 @@ import { Eye, EyeOff, Lock, Info, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import Header from '../components/Header/Header'
+import FormMessage from '../components/auth/FormMessage'
+import { api, fieldErrors } from '../lib/api'
+import { passwordProblem } from '../lib/passwordRules'
 
 export default function ChangePasswordPage() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
@@ -11,8 +14,37 @@ export default function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
 
-  const handleUpdatePassword = () => {
-    console.log('Update password:', { currentPassword, newPassword, confirmPassword })
+  const [message, setMessage] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  const handleUpdatePassword = async (e) => {
+    e.preventDefault()
+    setMessage(null)
+    const problem = passwordProblem(newPassword)
+    if (problem) {
+      setMessage({ tone: 'error', text: `New password ${problem}.` })
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setMessage({ tone: 'error', text: 'The new passwords do not match.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setMessage({
+        tone: 'success',
+        text: 'Your password has been changed. Any other devices signed in to your account have been signed out.',
+      })
+    } catch (err) {
+      const byField = fieldErrors(err)
+      setMessage({ tone: 'error', text: byField.newPassword ? `New password ${byField.newPassword}.` : err.message })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -31,7 +63,11 @@ export default function ChangePasswordPage() {
         </div>
 
         {/* Form Card */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 w-full max-w-md">
+        <form
+          onSubmit={handleUpdatePassword}
+          noValidate
+          className="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 w-full max-w-md"
+        >
           
           {/* Header */}
           <div className="mb-8">
@@ -50,6 +86,7 @@ export default function ChangePasswordPage() {
               </div>
               <input
                 type={showCurrentPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="••••••••••"
@@ -74,6 +111,7 @@ export default function ChangePasswordPage() {
               </div>
               <input
                 type={showNewPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="••••••••••"
@@ -98,6 +136,7 @@ export default function ChangePasswordPage() {
               </div>
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••••"
@@ -117,19 +156,26 @@ export default function ChangePasswordPage() {
           <div className="flex items-start gap-3 bg-gray-50 border border-gray-100 rounded-lg p-4 mb-6">
             <Info className="w-4 h-4 text-gray-500 mt-0.5 flex-shrink-0" />
             <p className="text-xs text-gray-500 leading-relaxed">
-              Must be at least 8 characters with one uppercase, one number, and one special character.
+              Must be at least 8 characters, with at least one uppercase letter and one number.
             </p>
           </div>
 
+          {message && (
+            <div className="mb-4">
+              <FormMessage tone={message.tone}>{message.text}</FormMessage>
+            </div>
+          )}
+
           {/* Update Button */}
           <button
-            onClick={handleUpdatePassword}
-            className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm py-3.5 rounded-lg transition-colors"
+            type="submit"
+            disabled={submitting || !currentPassword || !newPassword || !confirmPassword}
+            className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm py-3.5 rounded-lg transition-colors"
           >
-            Update Password
+            {submitting ? 'Updating…' : 'Update Password'}
           </button>
 
-        </div>
+        </form>
       </main>
     </div>
   )

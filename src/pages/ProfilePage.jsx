@@ -2,28 +2,74 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import Header from '../components/Header/Header'
+import FormMessage from '../components/auth/FormMessage'
+import { useAuth } from '../auth/AuthContext'
+import { api, fieldErrors } from '../lib/api'
+
+const FIELD_LABELS = { firstName: 'First name', lastName: 'Surname', phone: 'Phone number' }
 
 export default function ProfilePage() {
   const navigate = useNavigate()
+  const { user, setUser, logout } = useAuth()
 
   // Form state
-  const [firstName, setFirstName] = useState('Dabo')
-  const [surname, setSurname] = useState('Johnson')
-  const [phoneNumber, setPhoneNumber] = useState('+234 812 345 6789')
+  const [firstName, setFirstName] = useState(user.firstName)
+  const [surname, setSurname] = useState(user.lastName)
+  const [phoneNumber, setPhoneNumber] = useState(user.phone)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState(null)
 
   // Preference toggles
-  const [defaultDoubleSided, setDefaultDoubleSided] = useState(false)
-  const [bwEconomyMode, setBwEconomyMode] = useState(true)
+  const [defaultDoubleSided, setDefaultDoubleSided] = useState(user.preferences.defaultDoubleSided)
+  const [bwEconomyMode, setBwEconomyMode] = useState(user.preferences.bwEconomyMode)
+  const [preferenceError, setPreferenceError] = useState('')
 
-  const handleSaveChanges = () => {
-    console.log('Saved:', { firstName, surname, phoneNumber })
-    // TODO: Send to backend
+  const fullName = `${user.firstName} ${user.lastName}`.trim()
+  const initials = `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase()
+
+  const handleSaveChanges = async () => {
+    setSaving(true)
+    setMessage(null)
+    try {
+      const { user: updated } = await api('/users/me', {
+        method: 'PATCH',
+        body: { firstName, lastName: surname, phone: phoneNumber },
+      })
+      setUser(updated)
+      setPhoneNumber(updated.phone)
+      setMessage({ tone: 'success', text: 'Your changes have been saved.' })
+    } catch (err) {
+      const byField = Object.entries(fieldErrors(err))
+      setMessage({
+        tone: 'error',
+        text: byField.length
+          ? byField.map(([field, problem]) => `${FIELD_LABELS[field] ?? field} ${problem}.`).join(' ')
+          : err.message,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleSignOut = () => {
-    console.log('Signing out...')
-    // TODO: Clear auth
-    navigate('/login')
+  // Preferences save as soon as they're toggled, and flip back if saving fails.
+  const savePreference = async (name, value, setValue) => {
+    setValue(value)
+    setPreferenceError('')
+    try {
+      const { user: updated } = await api('/users/me', { method: 'PATCH', body: { preferences: { [name]: value } } })
+      setUser(updated)
+    } catch (err) {
+      setValue(!value)
+      setPreferenceError(err.message)
+    }
+  }
+
+  const handleSignOut = async () => {
+    try {
+      await logout()
+    } finally {
+      navigate('/login', { replace: true })
+    }
   }
 
   return (
@@ -50,18 +96,18 @@ export default function ProfilePage() {
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex flex-col items-center text-center">
               {/* Avatar */}
               <div className="w-24 h-24 bg-teal-600 rounded-full flex items-center justify-center mb-4 shadow-inner">
-                <span className="text-3xl font-bold text-white tracking-wide">DJ</span>
+                <span className="text-3xl font-bold text-white tracking-wide">{initials}</span>
               </div>
 
               {/* Name */}
-              <h2 className="text-xl font-bold text-gray-900 mb-1">Dabo Johnson</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-1">{fullName}</h2>
 
               {/* Email */}
-              <p className="text-sm text-gray-500 mb-3">dabo.johnson@email.com</p>
+              <p className="text-sm text-gray-500 mb-3 break-all">{user.email}</p>
 
               {/* User ID */}
               <p className="text-xs text-gray-500">
-                USER ID: <span className="font-bold text-gray-900">YSP-8472-DJ</span>
+                USER ID: <span className="font-bold text-gray-900">YSP-{user.id.slice(-8).toUpperCase()}</span>
               </p>
             </div>
 
@@ -123,12 +169,19 @@ export default function ProfilePage() {
                 />
               </div>
 
+              {message && (
+                <div className="mb-4">
+                  <FormMessage tone={message.tone}>{message.text}</FormMessage>
+                </div>
+              )}
+
               {/* Save Button */}
               <button
                 onClick={handleSaveChanges}
-                className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-colors"
+                disabled={saving}
+                className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-colors"
               >
-                Save Changes
+                {saving ? 'Saving…' : 'Save Changes'}
               </button>
             </div>
 
@@ -148,6 +201,11 @@ export default function ProfilePage() {
             {/* Print Preferences Card */}
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
               <h2 className="text-base font-bold text-gray-900 mb-6">Print Preferences</h2>
+              {preferenceError && (
+                <div className="mb-4">
+                  <FormMessage>{preferenceError}</FormMessage>
+                </div>
+              )}
 
               <div className="space-y-6">
                 {/* Default Double-Sided Toggle */}
@@ -157,7 +215,9 @@ export default function ProfilePage() {
                     <p className="text-xs text-gray-500">Automatically select duplex if supported</p>
                   </div>
                   <button
-                    onClick={() => setDefaultDoubleSided(!defaultDoubleSided)}
+                    onClick={() => savePreference('defaultDoubleSided', !defaultDoubleSided, setDefaultDoubleSided)}
+                    role="switch"
+                    aria-checked={defaultDoubleSided}
                     className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
                       defaultDoubleSided ? 'bg-teal-600' : 'bg-gray-300'
                     }`}
@@ -180,7 +240,9 @@ export default function ProfilePage() {
                     </p>
                   </div>
                   <button
-                    onClick={() => setBwEconomyMode(!bwEconomyMode)}
+                    onClick={() => savePreference('bwEconomyMode', !bwEconomyMode, setBwEconomyMode)}
+                    role="switch"
+                    aria-checked={bwEconomyMode}
                     className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
                       bwEconomyMode ? 'bg-teal-600' : 'bg-gray-300'
                     }`}

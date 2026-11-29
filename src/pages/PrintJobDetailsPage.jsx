@@ -1,80 +1,126 @@
-import { ArrowLeft, Copy, Download, Printer } from 'lucide-react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { ArrowLeft, Clock, Printer, XCircle } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import Header from '../components/Header/Header'
+import FormMessage from '../components/auth/FormMessage'
+import { formatFileSize, openDocument, setDraftDocumentIds } from '../lib/documents'
+import {
+  COLOR_MODE_LABELS,
+  PAPER_SIZE_LABELS,
+  cancelJob,
+  formatDate,
+  formatNaira,
+  getJob,
+  jobStatus,
+} from '../lib/printJobs'
 
-const DEFAULT_JOB = {
-  id: 1,
-  name: 'Project_Report_Final.pdf',
-  fileType: 'PDF Document',
-  fileSize: '2.4 MB',
-  pages: 24,
-  uploadDate: 'Oct 12, 2026 • 10:24 AM',
-  status: 'PRINTED',
-  colorMode: 'Black & White',
-  paperSize: 'A4 Standard',
-  copies: 1,
-  pageRange: 'All Pages (1-24)',
-  doubleSided: 'Off',
-  costPerPage: 50,
-  totalCost: 1200,
-  otp: '8090572',
-  terminalLocation: 'SmartPrint Terminal #12 — Block A, Ground Floor',
-  collectionTime: 'Collected: Oct 12, 2026 • 2:35 PM'
+const FILE_TYPES = { 'application/pdf': 'PDF Document', 'image/jpeg': 'JPG Image', 'image/png': 'PNG Image' }
+
+function Row({ label, children }) {
+  return (
+    <div className="flex justify-between items-center gap-4">
+      <span className="text-gray-500 text-xs flex-shrink-0">{label}</span>
+      <span className="text-gray-900 font-semibold text-xs text-right min-w-0">{children}</span>
+    </div>
+  )
 }
 
 export default function PrintJobDetailsPage() {
+  const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  
-  const jobData = { ...DEFAULT_JOB, ...(location.state?.job || {}) }
 
-  // ✅ SAFE: Compute OTP digits once. Handles null, undefined, numbers, empty strings.
-  const otpString = String(jobData.otp ?? '0000000').trim() || '0000000'
-  const otpDigits = otpString.split('')
+  const [job, setJob] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [message, setMessage] = useState(
+    location.state?.justCreated ? { tone: 'success', text: 'Your print job has been created.' } : null,
+  )
+  const [cancelling, setCancelling] = useState(false)
 
-  // ✅ SAFE: Compute total cost as a number
-  const totalCost = Number(jobData.totalCost ?? 0)
-  const costPerPage = Number(jobData.costPerPage ?? 0)
+  // Show "created" once; a reload shouldn't show it again.
+  useEffect(() => {
+    if (location.state?.justCreated) navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
 
-  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    getJob(id)
+      .then((data) => !cancelled && setJob(data))
+      .catch((err) => !cancelled && setLoadError(err.message))
+    return () => {
+      cancelled = true
+    }
+  }, [id])
 
-  const handleCopyOTP = () => {
-    if (!otpString) return
-    navigator.clipboard.writeText(otpString)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  const handleDownload = () => {
-    console.log('Downloading document:', jobData.name)
-    // TODO: Implement actual download functionality
-    alert('Download started for: ' + jobData.name)
-  }
-
-  const handleReprint = () => {
-    console.log('Reprinting document:', jobData.name)
-    // Navigate to configure print page with job data
-    navigate('/configure-print', { state: { job: jobData } })
-  }
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'PRINTED':   return 'bg-green-100 text-green-700'
-      case 'PRINTING':  return 'bg-blue-100 text-blue-700'
-      case 'PENDING':   return 'bg-yellow-100 text-yellow-700'
-      case 'CANCELLED': return 'bg-red-100 text-red-700'
-      default:          return 'bg-gray-100 text-gray-700'
+  const handleCancel = async () => {
+    if (!window.confirm('Cancel this print job? You can create it again later while the documents are still stored.')) return
+    setCancelling(true)
+    setMessage(null)
+    try {
+      setJob(await cancelJob(job.id))
+      setMessage({ tone: 'success', text: 'The print job has been cancelled.' })
+    } catch (err) {
+      setMessage({ tone: 'error', text: err.message })
+    } finally {
+      setCancelling(false)
     }
   }
+
+  const handleOpen = async (item) => {
+    setMessage(null)
+    try {
+      await openDocument({ id: item.documentId, name: item.documentName, contentType: item.contentType })
+    } catch (err) {
+      setMessage({ tone: 'error', text: err.message })
+    }
+  }
+
+  // Starts a new job with the same documents and settings.
+  const handleReprint = () => {
+    const available = job.items.filter((item) => item.documentAvailable)
+    if (available.length === 0) {
+      setMessage({ tone: 'error', text: 'The documents in this job have been deleted or expired. Upload them again to print.' })
+      return
+    }
+    setDraftDocumentIds(available.map((item) => item.documentId))
+    navigate('/configure-print', {
+      state: {
+        reprint: {
+          colorMode: job.colorMode,
+          paperSize: job.paperSize,
+          copies: job.copies,
+          doubleSided: job.doubleSided,
+          pageRanges: Object.fromEntries(available.filter((i) => i.pageRange).map((i) => [i.documentId, i.pageRange])),
+        },
+      },
+    })
+  }
+
+  if (loadError || !job) {
+    return (
+      <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
+        <Header />
+        <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
+          <Link to="/print-history" className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6">
+            <ArrowLeft className="w-4 h-4" /> Back
+          </Link>
+          {loadError ? <FormMessage>{loadError}</FormMessage> : <p className="text-gray-500">Loading print job…</p>}
+        </main>
+      </div>
+    )
+  }
+
+  const status = jobStatus(job.status)
+  const awaitingPayment = job.status === 'AWAITING_PAYMENT'
+  const anyAvailable = job.items.some((item) => item.documentAvailable)
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
       <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
-        <Link 
-          to="/print-history" 
+        <Link
+          to="/print-history"
           className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -88,37 +134,41 @@ export default function PrintJobDetailsPage() {
           </p>
         </div>
 
+        {message && (
+          <div className="mb-6">
+            <FormMessage tone={message.tone}>{message.text}</FormMessage>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          
+
           {/* Document Information */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-base font-bold text-gray-900 mb-6">Document Information</h2>
             <div className="space-y-5">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">File Name</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.name}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">File Type</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.fileType}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">File Size</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.fileSize}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Total Pages</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.pages}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Upload Date</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.uploadDate}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Job Status</span>
-                <span className={`px-3 py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(jobData.status)}`}>
-                  {jobData.status}
-                </span>
+              <Row label="Job Reference">#{job.reference}</Row>
+              <Row label="Created">{formatDate(job.createdAt, true)}</Row>
+              <Row label="Job Status">
+                <span className={`px-3 py-1 text-[10px] font-bold rounded-full tracking-wide ${status.style}`}>{status.label}</span>
+              </Row>
+              <div className="border-t border-gray-100 pt-5 space-y-4">
+                {job.items.map((item) => (
+                  <div key={`${item.documentName}-${item.pageRange}-${item.documentId}`} className="flex justify-between items-start gap-4">
+                    <div className="min-w-0">
+                      <p className="text-gray-900 font-semibold text-xs truncate">{item.documentName}</p>
+                      <p className="text-gray-500 text-[11px] mt-0.5">
+                        {FILE_TYPES[item.contentType] ?? 'File'} • {formatFileSize(item.sizeBytes)} • {item.pageRange ? `Pages ${item.pageRange}` : 'All pages'} ({item.pagesSelected} of {item.documentPageCount})
+                      </p>
+                    </div>
+                    {item.documentAvailable ? (
+                      <button onClick={() => handleOpen(item)} className="text-teal-600 font-semibold text-xs hover:text-teal-700 flex-shrink-0">
+                        View
+                      </button>
+                    ) : (
+                      <span className="text-gray-400 text-[11px] flex-shrink-0">File deleted</span>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -127,26 +177,11 @@ export default function PrintJobDetailsPage() {
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-base font-bold text-gray-900 mb-6">Print Configuration</h2>
             <div className="space-y-5">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Color Mode</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.colorMode}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Paper Size</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.paperSize}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Copies</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.copies} Copy</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Page Range</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.pageRange}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Double-sided</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.doubleSided}</span>
-              </div>
+              <Row label="Color Mode">{COLOR_MODE_LABELS[job.colorMode]}</Row>
+              <Row label="Paper Size">{PAPER_SIZE_LABELS[job.paperSize]}</Row>
+              <Row label="Copies">{job.copies} {job.copies === 1 ? 'Copy' : 'Copies'}</Row>
+              <Row label="Double-sided">{job.doubleSided ? 'On' : 'Off'}</Row>
+              <Row label="Sheets of Paper">{job.sheets}</Row>
             </div>
           </div>
 
@@ -154,24 +189,13 @@ export default function PrintJobDetailsPage() {
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-base font-bold text-gray-900 mb-6">Cost Summary</h2>
             <div className="space-y-5">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Cost per Page</span>
-                <span className="text-gray-900 font-semibold text-xs">N{costPerPage}.00</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Number of Pages</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.pages}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Copies</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.copies}</span>
-              </div>
+              <Row label="Cost per Page">{formatNaira(job.unitPriceKobo)}</Row>
+              <Row label="Pages per Copy">{job.pagesPerCopy}</Row>
+              <Row label="Copies">{job.copies}</Row>
               <div className="border-t border-gray-100 pt-4 mt-2">
                 <div className="flex justify-between items-center">
                   <span className="text-gray-900 font-bold text-sm">Total Cost</span>
-                  <span className="text-teal-600 font-bold text-lg">
-                    N{totalCost.toLocaleString()}.00
-                  </span>
+                  <span className="text-teal-600 font-bold text-lg">{formatNaira(job.totalKobo)}</span>
                 </div>
               </div>
             </div>
@@ -180,54 +204,47 @@ export default function PrintJobDetailsPage() {
           {/* OTP & Collection */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-base font-bold text-gray-900 mb-6">OTP & Collection</h2>
-            
-            <div className="mb-6">
-              <p className="text-[10px] font-bold text-gray-400 tracking-widest mb-3 uppercase">PRINT COLLECTION OTP</p>
-              <div className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg p-3">
-                <div className="flex gap-1.5">
-                  {/* ✅ Safe render using precomputed otpDigits */}
-                  {otpDigits.map((digit, index) => (
-                    <span 
-                      key={index} 
-                      className="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 rounded text-sm font-bold text-gray-900"
-                    >
-                      {digit}
-                    </span>
-                  ))}
+            {awaitingPayment ? (
+              <div className="flex items-start gap-3 bg-yellow-50 border border-yellow-100 rounded-lg p-4">
+                <Clock className="w-4 h-4 text-yellow-700 mt-0.5 flex-shrink-0" />
+                <div className="text-xs text-yellow-800 leading-relaxed">
+                  <p className="font-semibold">Waiting for payment</p>
+                  <p className="mt-1">
+                    Your collection code will appear here once this job is paid for. Unpaid jobs expire on{' '}
+                    {formatDate(job.expiresAt, true)}.
+                  </p>
                 </div>
-                <button 
-                  onClick={handleCopyOTP}
-                  className="flex items-center gap-1.5 text-teal-600 font-semibold text-[11px] hover:text-teal-700 transition-colors bg-teal-50 px-3 py-1.5 rounded-md"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {copied ? 'Copied!' : 'Copy Code'}
-                </button>
               </div>
-            </div>
-
-            <div className="space-y-5">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Terminal Location</span>
-                <span className="text-gray-900 font-semibold text-xs text-right">{jobData.terminalLocation}</span>
+            ) : (
+              <div className="flex items-start gap-3 bg-gray-50 border border-gray-100 rounded-lg p-4">
+                <XCircle className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-gray-600 leading-relaxed">
+                  {job.status === 'CANCELLED' && `This job was cancelled on ${formatDate(job.cancelledAt, true)}. Nothing was charged.`}
+                  {job.status === 'EXPIRED' && 'This job expired before it was paid for. Nothing was charged.'}
+                  {!['CANCELLED', 'EXPIRED'].includes(job.status) && 'Collection details will appear here.'}
+                </p>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-500 text-xs">Collection Time</span>
-                <span className="text-gray-900 font-semibold text-xs">{jobData.collectionTime}</span>
-              </div>
-            </div>
+            )}
           </div>
 
         </div>
 
-        <div className="flex justify-end gap-4 mt-8">
-          <button onClick={handleDownload} className="border border-teal-500 text-teal-600 font-semibold text-sm px-6 py-3 rounded-lg hover:bg-teal-50 transition-colors flex items-center justify-center gap-2 bg-white">
-            <Download className="w-4 h-4" />
-            Download Material
-          </button>
-          <button onClick={handleReprint} className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
-            <Printer className="w-4 h-4" />
-            Reprint Document
-          </button>
+        <div className="flex flex-col-reverse sm:flex-row justify-end gap-4 mt-8">
+          {awaitingPayment && (
+            <button
+              onClick={handleCancel}
+              disabled={cancelling}
+              className="border border-red-300 text-red-500 font-semibold text-sm px-6 py-3 rounded-lg hover:bg-red-50 disabled:opacity-60 transition-colors bg-white"
+            >
+              {cancelling ? 'Cancelling…' : 'Cancel Job'}
+            </button>
+          )}
+          {!awaitingPayment && anyAvailable && (
+            <button onClick={handleReprint} className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+              <Printer className="w-4 h-4" />
+              Reprint Document
+            </button>
+          )}
         </div>
       </main>
     </div>

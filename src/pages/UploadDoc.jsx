@@ -1,16 +1,33 @@
 import { ArrowLeft, UploadCloud } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useState, useRef } from 'react'
-import { set } from 'idb-keyval'
-import { PDFDocument } from 'pdf-lib'
+import { useEffect, useRef, useState } from 'react'
 import Header from '../components/Header/Header'
+import FormMessage from '../components/auth/FormMessage'
+import {
+  ACCEPT_ATTRIBUTE,
+  MAX_UPLOAD_MB,
+  formatFileSize,
+  removeFilesSavedByOldVersion,
+  setDraftDocumentIds,
+  uploadDocument,
+  uploadProblem,
+} from '../lib/documents'
 
 export default function UploadDocumentPage() {
   const navigate = useNavigate()
   const [isDragging, setIsDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
   const fileInputRef = useRef(null)
+  const uploadRef = useRef(null)
+
+  useEffect(() => {
+    removeFilesSavedByOldVersion()
+    // Leaving the page cancels an upload that's still going.
+    return () => uploadRef.current?.abort()
+  }, [])
 
   const handleDragOver = (e) => {
     e.preventDefault()
@@ -25,6 +42,7 @@ export default function UploadDocumentPage() {
   const handleDrop = (e) => {
     e.preventDefault()
     setIsDragging(false)
+    if (isSaving) return
 
     const files = e.dataTransfer.files
     if (files.length > 0) {
@@ -33,53 +51,32 @@ export default function UploadDocumentPage() {
   }
 
   const handleFileSelect = async (file) => {
-    // Validate file type (PDF only)
-    if (file.type !== 'application/pdf') {
-      alert('Please upload a PDF file only.')
-      return
-    }
-
-    // Validate file size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      alert('File size must be less than 10MB.')
+    setError('')
+    const problem = uploadProblem(file)
+    if (problem) {
+      setError(problem)
       return
     }
 
     setSelectedFile(file)
     setIsSaving(true)
+    setProgress(0)
+    const controller = new AbortController()
+    uploadRef.current = controller
 
     try {
-      // Extract page count from the PDF
-      let pages = 1
-      try {
-        const arrayBuffer = await file.arrayBuffer()
-        const pdfDoc = await PDFDocument.load(arrayBuffer)
-        pages = pdfDoc.getPageCount()
-      } catch (err) {
-        console.error('Error reading PDF pages:', err)
-        pages = 1
-      }
-
-      // Build the document object matching the new array format
-      const documentInfo = {
-        id: `${Date.now()}-${file.name}`,
-        name: file.name,
-        size: file.size,
-        sizeFormatted: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        pages,
-        type: file.type,
-        file, // Store the original File object
-      }
-
-      // Save as an array (even if it's just one file)
-      await set('uploadedFiles', [documentInfo])
-
-      // Navigate to configure page
+      const doc = await uploadDocument(file, { onProgress: setProgress, signal: controller.signal })
+      // A new upload from this page starts a new print job.
+      setDraftDocumentIds([doc.id])
       navigate('/configure-print')
-    } catch (error) {
-      console.error('Error saving file:', error)
-      alert('There was an error saving your file. Please try again.')
+    } catch (err) {
+      if (err.code === 'ABORTED') return
+      setError(err.message)
+      setSelectedFile(null)
       setIsSaving(false)
+    } finally {
+      uploadRef.current = null
+      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
@@ -114,7 +111,7 @@ export default function UploadDocumentPage() {
         <div className="text-center max-w-lg mb-10">
           <h1 className="text-3xl font-bold text-gray-900 mb-3">Upload Document</h1>
           <p className="text-gray-500 text-sm">
-            Upload your files safely to our encrypted servers. Configurations and payments will follow.
+            Upload your file to your private YourSmartPrint space. Print settings and payment come next.
           </p>
         </div>
 
@@ -132,7 +129,7 @@ export default function UploadDocumentPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/pdf"
+              accept={ACCEPT_ATTRIBUTE}
               onChange={handleFileInputChange}
               className="hidden"
               disabled={isSaving}
@@ -149,11 +146,21 @@ export default function UploadDocumentPage() {
 
             {/* Text */}
             {isSaving ? (
-              <div>
-                <p className="text-lg font-bold text-gray-900 mb-2">Saving file...</p>
-                <p className="text-sm text-gray-500">
-                  Please wait while we prepare your document.
+              <div className="w-full max-w-sm">
+                <p className="text-lg font-bold text-gray-900 mb-1 truncate">{selectedFile?.name}</p>
+                <p className="text-sm text-gray-500 mb-4">
+                  {progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : 'Checking your document…'}
                 </p>
+                <div
+                  className="h-2 w-full rounded-full bg-gray-100 overflow-hidden"
+                  role="progressbar"
+                  aria-label="Upload progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progress * 100)}
+                >
+                  <div className="h-full bg-teal-500 transition-[width] duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+                </div>
               </div>
             ) : selectedFile ? (
               <div>
@@ -161,7 +168,7 @@ export default function UploadDocumentPage() {
                   {selectedFile.name}
                 </p>
                 <p className="text-sm text-gray-500">
-                  {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Ready to upload
+                  {formatFileSize(selectedFile.size)} • Ready to upload
                 </p>
               </div>
             ) : (
@@ -180,9 +187,15 @@ export default function UploadDocumentPage() {
             )}
           </div>
 
+          {error && (
+            <div className="mt-4">
+              <FormMessage>{error}</FormMessage>
+            </div>
+          )}
+
           {/* Supported Formats Note */}
           <p className="text-center text-xs text-gray-400 mt-6 font-medium">
-            Supported Formats: PDF • Max 10MB each
+            Supported Formats: PDF, JPG, PNG • Max {MAX_UPLOAD_MB}MB each
           </p>
         </div>
       </main>

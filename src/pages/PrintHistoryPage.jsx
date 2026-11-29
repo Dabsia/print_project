@@ -1,51 +1,9 @@
 import { ArrowLeft, Search } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Header from "../components/Header/Header"
-
-// Exact data from the screenshot
-const PRINT_JOBS = [
-  {
-    id: 1,
-    name: 'Project_Report_Final.pdf',
-    date: 'Oct 12, 2026',
-    pages: 24,
-    colorMode: 'B&W',
-    status: 'PRINTED'
-  },
-  {
-    id: 2,
-    name: 'Syllabus_Handout.docx',
-    date: 'Oct 12, 2026',
-    pages: 8,
-    colorMode: 'Color',
-    status: 'PRINTING'
-  },
-  {
-    id: 3,
-    name: 'Flyer_Design_v2.png',
-    date: 'Oct 11, 2026',
-    pages: 1,
-    colorMode: 'Color',
-    status: 'PENDING'
-  },
-  {
-    id: 4,
-    name: 'Term_Paper_Draft.pdf',
-    date: 'Oct 10, 2026',
-    pages: 45,
-    colorMode: 'B&W',
-    status: 'PRINTED'
-  },
-  {
-    id: 5,
-    name: 'Passport_Photo_Backup.jpg',
-    date: 'Oct 08, 2026',
-    pages: 1,
-    colorMode: 'Color',
-    status: 'CANCELLED'
-  }
-]
+import FormMessage from '../components/auth/FormMessage'
+import { COLOR_MODE_LABELS, formatDate, formatNaira, jobStatus, jobTitle, listJobs } from '../lib/printJobs'
 
 const FILTERS = ['All', 'Pending', 'Printing', 'Printed', 'Cancelled']
 
@@ -53,28 +11,47 @@ export default function PrintHistoryPage() {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
+  const [jobs, setJobs] = useState([])
+  const [nextCursor, setNextCursor] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
 
-  const filteredJobs = PRINT_JOBS.filter(job => {
-    const matchesSearch = job.name.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesFilter = activeFilter === 'All' || 
-      job.status.toUpperCase() === activeFilter.toUpperCase()
-    return matchesSearch && matchesFilter
-  })
+  useEffect(() => {
+    let cancelled = false
+    listJobs()
+      .then((page) => {
+        if (cancelled) return
+        setJobs(page.jobs)
+        setNextCursor(page.nextCursor)
+      })
+      .catch((err) => !cancelled && setError(err.message))
+      .finally(() => !cancelled && setLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'PRINTED':
-        return 'bg-green-100 text-green-700'
-      case 'PRINTING':
-        return 'bg-blue-100 text-blue-700'
-      case 'PENDING':
-        return 'bg-yellow-100 text-yellow-700'
-      case 'CANCELLED':
-        return 'bg-red-100 text-red-700'
-      default:
-        return 'bg-gray-100 text-gray-700'
+  const loadMore = async () => {
+    setLoadingMore(true)
+    setError('')
+    try {
+      const page = await listJobs({ cursor: nextCursor })
+      setJobs((current) => [...current, ...page.jobs])
+      setNextCursor(page.nextCursor)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingMore(false)
     }
   }
+
+  const query = searchQuery.trim().toLowerCase()
+  const filteredJobs = jobs.filter((job) => {
+    const matchesSearch = !query || job.items.some((item) => item.documentName.toLowerCase().includes(query))
+    const matchesFilter = activeFilter === 'All' || jobStatus(job.status).filter === activeFilter
+    return matchesSearch && matchesFilter
+  })
 
   // Icon to mimic the file icon in the screenshot (a document with a folded corner)
   const FileIcon = () => (
@@ -138,9 +115,24 @@ export default function PrintHistoryPage() {
           </div>
         </div>
 
+        {error && (
+          <div className="mb-4">
+            <FormMessage>{error}</FormMessage>
+          </div>
+        )}
+
         {/* Print Jobs List */}
         <div className="space-y-3">
-          {filteredJobs.length === 0 ? (
+          {loading ? (
+            <div className="bg-white rounded-xl p-8 text-center border border-gray-100">
+              <p className="text-gray-500">Loading your print jobs…</p>
+            </div>
+          ) : jobs.length === 0 && !error ? (
+            <div className="bg-white rounded-xl p-8 text-center border border-gray-100">
+              <p className="text-gray-500 mb-3">You haven't created any print jobs yet.</p>
+              <Link to="/upload-doc" className="text-teal-600 font-semibold text-sm hover:text-teal-700">Upload a document</Link>
+            </div>
+          ) : filteredJobs.length === 0 ? (
             <div className="bg-white rounded-xl p-8 text-center border border-gray-100">
               <p className="text-gray-500">No print jobs found matching your criteria.</p>
             </div>
@@ -148,27 +140,27 @@ export default function PrintHistoryPage() {
             filteredJobs.map((job) => (
               <div
                 key={job.id}
-                className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex items-center justify-between hover:border-teal-300 transition-colors"
+                className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-4 hover:border-teal-300 transition-colors"
               >
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 min-w-0">
                   <FileIcon />
 
                   {/* Job Info */}
-                  <div>
-                    <h3 className="font-semibold text-gray-900 text-sm">{job.name}</h3>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-gray-900 text-sm truncate">{jobTitle(job)}</h3>
                     <p className="text-gray-500 text-xs mt-0.5">
-                      {job.date} • {job.pages} {job.pages === 1 ? 'page' : 'pages'} • {job.colorMode}
+                      {formatDate(job.createdAt)} • {job.totalPages} {job.totalPages === 1 ? 'page' : 'pages'} • {COLOR_MODE_LABELS[job.colorMode]} • {formatNaira(job.totalKobo)}
                     </p>
                   </div>
                 </div>
 
                 {/* Status Badge & Details Button */}
-                <div className="flex items-center gap-4">
-                  <span className={`px-3 py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(job.status)}`}>
-                    {job.status}
+                <div className="flex items-center gap-4 flex-shrink-0">
+                  <span className={`px-3 py-1 text-[10px] font-bold rounded-full tracking-wide whitespace-nowrap ${jobStatus(job.status).style}`}>
+                    {jobStatus(job.status).label}
                   </span>
                   <button 
-                    onClick={() => navigate('/print-job-details', { state: { job } })}
+                    onClick={() => navigate(`/print-job-details/${job.id}`)}
                     className="text-teal-600 font-semibold text-xs hover:text-teal-700 transition-colors"
                   >
                     Details
@@ -178,6 +170,18 @@ export default function PrintHistoryPage() {
             ))
           )}
         </div>
+
+        {nextCursor && !loading && (
+          <div className="flex justify-center mt-6">
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="border border-teal-500 text-teal-600 font-semibold text-sm px-6 py-2.5 rounded-lg hover:bg-teal-50 disabled:opacity-60 transition-colors bg-white"
+            >
+              {loadingMore ? 'Loading…' : 'Load older jobs'}
+            </button>
+          </div>
+        )}
       </main>
     </div>
   )

@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowUpRight, ArrowDownLeft, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import Header from '../components/Header/Header'
+import { useAuth } from '../auth/AuthContext'
 
 // Updated data to match the screenshot
 const TRANSACTIONS = [
@@ -34,6 +35,7 @@ const TRANSACTIONS = [
 const FILTERS = ['All', 'Credit', 'Debit', 'Refund']
 
 export default function WalletPage() {
+  const { user } = useAuth()
   const [activeFilter, setActiveFilter] = useState('All')
   const [topUpAmount, setTopUpAmount] = useState('2000')
 
@@ -101,7 +103,7 @@ export default function WalletPage() {
               
               <div className="flex items-center gap-4">
                 <span className="text-xs text-gray-400">Account Owner</span>
-                <span className="text-sm font-semibold text-white">Dabo Johnson</span>
+                <span className="text-sm font-semibold text-white">{`${user.firstName} ${user.lastName}`.trim()}</span>
               </div>
             </div>
 

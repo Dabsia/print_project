@@ -1,4 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext'
+import { RedirectIfSignedIn, RequireAuth } from './auth/RouteGuards'
 import LoginPage from './pages/auth/LoginPage'
 import SignUpPage from './pages/auth/SignUpPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
@@ -22,29 +24,39 @@ import ScrollToTop from './components/ScrollToTop/ScrollToTop'
 export default function App() {
   return (
     <BrowserRouter>
-      <ScrollToTop />
-      <Routes>
-        <Route path="/" element={<Home />} />
-        {/* <Route path="/" element={<Navigate to="/dashboard" replace />} /> */}
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/upload-doc" element={<UploadDocumentPage />} />
-        <Route path="/configure-print" element={<ConfigurePrintJobPage />} />
-        <Route path="/printer-terminals" element={<PrinterTerminalsPage />} />
-        <Route path="/print-history" element={<PrintHistoryPage />} />
-        <Route path="/print-job-details" element={<PrintJobDetailsPage />} />
-        <Route path="/wallet" element={<WalletPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/change-password" element={<ChangePasswordPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-        <Route path="/terms-of-service" element={<TermsOfServicePage />} />
-        <Route path="/help" element={<HelpPage />} />
-        <Route path="/about" element={<AboutUsPage />} />
+      <AuthProvider>
+        <ScrollToTop />
+        <Routes>
+          <Route path="/" element={<Home />} />
 
-      </Routes>
+          {/* Signed-in only */}
+          <Route element={<RequireAuth />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/upload-doc" element={<UploadDocumentPage />} />
+            <Route path="/configure-print" element={<ConfigurePrintJobPage />} />
+            <Route path="/printer-terminals" element={<PrinterTerminalsPage />} />
+            <Route path="/print-history" element={<PrintHistoryPage />} />
+            <Route path="/print-job-details/:id" element={<PrintJobDetailsPage />} />
+            <Route path="/print-job-details" element={<Navigate to="/print-history" replace />} />
+            <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/change-password" element={<ChangePasswordPage />} />
+          </Route>
+
+          {/* Signed-out only */}
+          <Route element={<RedirectIfSignedIn />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignUpPage />} />
+          </Route>
+
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms-of-service" element={<TermsOfServicePage />} />
+          <Route path="/help" element={<HelpPage />} />
+          <Route path="/about" element={<AboutUsPage />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

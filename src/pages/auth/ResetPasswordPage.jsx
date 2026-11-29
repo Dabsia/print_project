@@ -1,6 +1,9 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import FormMessage from '../../components/auth/FormMessage'
+import { resetPassword } from '../../lib/api'
+import { passwordChecks } from '../../lib/passwordRules'
 import AuthLayout from '../../components/auth/AuthLayout'
 import PasswordInput from '../../components/auth/PasswordInput'
 import Button from '../../components/Button'
@@ -29,23 +32,48 @@ function RequirementItem({ met, children }) {
   )
 }
 
-function getPasswordChecks(password) {
-  return {
-    minLength: password.length >= 8,
-    uppercase: /[A-Z]/.test(password),
-    number: /\d/.test(password),
-  }
+/**
+ * The emailed link looks like /reset-password#token=…. The token sits after
+ * "#" so it never reaches a server log. Read it once, then drop it from the
+ * address bar and history.
+ */
+function readTokenFromUrl() {
+  const match = window.location.hash.match(/token=([A-Za-z0-9_-]{43})/)
+  return match ? match[1] : ''
 }
 
 export default function ResetPasswordPage() {
+  const navigate = useNavigate()
+  const [token] = useState(readTokenFromUrl)
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const checks = useMemo(() => getPasswordChecks(newPassword), [newPassword])
+  const checks = useMemo(() => passwordChecks(newPassword), [newPassword])
   const passwordsMatch =
     confirmPassword.length > 0 && newPassword === confirmPassword
   const allRequirementsMet =
     checks.minLength && checks.uppercase && checks.number
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      await resetPassword(token, newPassword)
+      navigate('/login', {
+        replace: true,
+        state: { notice: 'Your password has been reset. Log in with your new password.' },
+      })
+    } catch (err) {
+      setError(err.message)
+      setSubmitting(false)
+    }
+  }
 
   return (
     <AuthLayout wide>
@@ -58,12 +86,28 @@ export default function ResetPasswordPage() {
         </p>
       </div>
 
-      <form
-        className="mt-7 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-        }}
-      >
+      {!token ? (
+        <div className="mt-7 space-y-4">
+          <FormMessage>
+            This reset link is incomplete or has already been used. Please request a new one.
+          </FormMessage>
+          <Link to="/forgot-password" className="btn-primary">
+            Request a New Link
+          </Link>
+        </div>
+      ) : (
+      <form className="mt-7 space-y-4" onSubmit={handleSubmit} noValidate>
+        {error && (
+          <FormMessage>
+            {error}
+            {error && error.includes('request a new one') && (
+              <>
+                {' '}
+                <Link to="/forgot-password" className="font-semibold underline">Request a new link</Link>
+              </>
+            )}
+          </FormMessage>
+        )}
         <PasswordInput
           id="reset-new-password"
           label="New Password"
@@ -106,13 +150,14 @@ export default function ResetPasswordPage() {
         <div className="pt-3">
           <Button
             type="submit"
-            disabled={!allRequirementsMet || !passwordsMatch}
-            aria-disabled={!allRequirementsMet || !passwordsMatch}
+            disabled={submitting || !allRequirementsMet || !passwordsMatch}
+            aria-disabled={submitting || !allRequirementsMet || !passwordsMatch}
           >
-            Reset Password
+            {submitting ? 'Resetting…' : 'Reset Password'}
           </Button>
         </div>
       </form>
+      )}
 
       <div className="mt-6 text-center">
         <Link

@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header/Header'
+import { useDialog } from '../components/ui/dialogContext'
 
 // 1. Define the printer terminals data
 const PRINTER_TERMINALS = [
@@ -36,10 +37,15 @@ const PRINTER_TERMINALS = [
 
 export default function PrinterTerminalsPage() {
   const navigate = useNavigate()
+  const dialog = useDialog()
 
   const handleSelectPrinter = (printer) => {
     if (printer.status === 'OFFLINE') {
-      alert('This printer is currently offline. Please select another terminal.')
+      dialog.alert({
+        title: 'This printer is offline',
+        message: `${printer.name} can't take jobs right now. Please choose another printer.`,
+        confirmLabel: 'Choose another',
+      })
       return
     }
     // Navigate to the configure page with the selected printer ID
@@ -51,11 +57,11 @@ export default function PrinterTerminalsPage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-5xl mx-auto w-full">
         {/* Back Button */}
         <Link 
           to="/dashboard" 
-          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
@@ -63,7 +69,7 @@ export default function PrinterTerminalsPage() {
 
         {/* Page Title */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Printer Terminals</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Printer Terminals</h1>
         </div>
 
         {/* Printer List */}

@@ -1,5 +1,5 @@
-import { ArrowLeft, Search } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft, ChevronRight, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import Header from "../components/Header/Header"
 import FormMessage from '../components/auth/FormMessage'
@@ -8,7 +8,6 @@ import { COLOR_MODE_LABELS, formatDate, formatNaira, jobStatus, jobTitle, listJo
 const FILTERS = ['All', 'Pending', 'Printing', 'Printed', 'Cancelled']
 
 export default function PrintHistoryPage() {
-  const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
   const [jobs, setJobs] = useState([])
@@ -67,11 +66,11 @@ export default function PrintHistoryPage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-5xl mx-auto w-full">
         {/* Back Button */}
         <Link 
           to="/dashboard" 
-          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
@@ -79,12 +78,12 @@ export default function PrintHistoryPage() {
 
         {/* Page Title */}
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">Print History</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Print History</h1>
           <p className="text-gray-500 text-sm mt-1">Track all your past and current print jobs</p>
         </div>
 
         {/* Search and Filter Bar */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4 mb-6">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 md:gap-4 mb-5 sm:mb-6">
           {/* Search Input */}
           <div className="relative w-full md:w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -98,12 +97,13 @@ export default function PrintHistoryPage() {
           </div>
 
           {/* Filter Buttons */}
-          <div className="flex gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+          <div className="flex gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 -mx-4 px-4 md:mx-0 md:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {FILTERS.map((filter) => (
               <button
                 key={filter}
                 onClick={() => setActiveFilter(filter)}
-                className={`px-4 py-2 rounded-lg font-medium text-xs whitespace-nowrap transition-colors border ${
+                aria-pressed={activeFilter === filter}
+                className={`px-4 py-2 rounded-lg font-medium text-xs whitespace-nowrap flex-shrink-0 transition-colors border ${
                   activeFilter === filter
                     ? 'bg-teal-50 text-teal-700 border-teal-500'
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
@@ -138,35 +138,35 @@ export default function PrintHistoryPage() {
             </div>
           ) : (
             filteredJobs.map((job) => (
-              <div
+              <Link
                 key={job.id}
-                className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-4 hover:border-teal-300 transition-colors"
+                to={`/print-job-details/${job.id}`}
+                className="bg-white rounded-xl p-3 sm:p-4 shadow-sm border border-gray-100 flex items-center justify-between gap-3 sm:gap-4 hover:border-teal-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 transition-colors"
               >
-                <div className="flex items-center gap-4 min-w-0">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                   <FileIcon />
 
                   {/* Job Info */}
                   <div className="min-w-0">
                     <h3 className="font-semibold text-gray-900 text-sm truncate">{jobTitle(job)}</h3>
-                    <p className="text-gray-500 text-xs mt-0.5">
-                      {formatDate(job.createdAt)} • {job.totalPages} {job.totalPages === 1 ? 'page' : 'pages'} • {COLOR_MODE_LABELS[job.colorMode]} • {formatNaira(job.totalKobo)}
+                    <p className="text-gray-500 text-xs mt-0.5 truncate">
+                      {formatDate(job.createdAt)} • {job.totalPages} {job.totalPages === 1 ? 'page' : 'pages'}
+                      <span className="hidden sm:inline"> • {COLOR_MODE_LABELS[job.colorMode]}</span>
                     </p>
                   </div>
                 </div>
 
-                {/* Status Badge & Details Button */}
-                <div className="flex items-center gap-4 flex-shrink-0">
-                  <span className={`px-3 py-1 text-[10px] font-bold rounded-full tracking-wide whitespace-nowrap ${jobStatus(job.status).style}`}>
-                    {jobStatus(job.status).label}
-                  </span>
-                  <button 
-                    onClick={() => navigate(`/print-job-details/${job.id}`)}
-                    className="text-teal-600 font-semibold text-xs hover:text-teal-700 transition-colors"
-                  >
-                    Details
-                  </button>
+                {/* Status and price; the whole row opens the job */}
+                <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+                  <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
+                    <span className="text-gray-900 font-semibold text-xs sm:order-last">{formatNaira(job.totalKobo)}</span>
+                    <span className={`px-2 sm:px-3 py-0.5 sm:py-1 text-[10px] font-bold rounded-full tracking-wide whitespace-nowrap ${jobStatus(job.status).style}`}>
+                      {jobStatus(job.status).label}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400" aria-hidden="true" />
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </div>

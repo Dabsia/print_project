@@ -63,10 +63,10 @@ export default function HomePage() {
           </p>
 
           {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row items-center gap-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full max-w-xs sm:max-w-none mx-auto">
             <button 
               onClick={() => navigate('/login')}
-              className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-6 py-3.5 rounded-lg transition-colors text-sm"
+              className="inline-flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-6 py-3.5 rounded-lg transition-colors text-sm"
             >
               Start Printing
               <ArrowRight className="w-4 h-4" />
@@ -336,10 +336,10 @@ export default function HomePage() {
           <p className="text-sm md:text-base text-gray-400 max-w-lg leading-relaxed mb-10">
             Join thousands of professionals printing smarter. Upload, fund, scan, and pick up—anytime, anywhere.
           </p>
-          <div className="flex flex-col sm:flex-row items-center gap-4 mb-20">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full max-w-xs sm:max-w-none mb-20">
             <button 
               onClick={() => navigate('/login')}
-              className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-6 py-3.5 rounded-lg transition-colors text-sm"
+              className="inline-flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-6 py-3.5 rounded-lg transition-colors text-sm"
             >
               Get Started
               <ArrowRight className="w-4 h-4" />

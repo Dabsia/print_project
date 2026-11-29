@@ -21,43 +21,46 @@ import HelpPage from './pages/HelpPage'
 import AboutUsPage from './pages/AboutUs'
 import Home from './pages/Home'
 import ScrollToTop from './components/ScrollToTop/ScrollToTop'
+import DialogProvider from './components/ui/DialogProvider'
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ScrollToTop />
-        <Routes>
-          <Route path="/" element={<Home />} />
+        <DialogProvider>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/" element={<Home />} />
 
-          {/* Signed-in only */}
-          <Route element={<RequireAuth />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/upload-doc" element={<UploadDocumentPage />} />
-            <Route path="/configure-print" element={<ConfigurePrintJobPage />} />
-            <Route path="/printer-terminals" element={<PrinterTerminalsPage />} />
-            <Route path="/print-history" element={<PrintHistoryPage />} />
-            <Route path="/print-job-details/:id" element={<PrintJobDetailsPage />} />
-            <Route path="/print-job-details" element={<Navigate to="/print-history" replace />} />
-            <Route path="/wallet" element={<WalletPage />} />
-            <Route path="/wallet/topup-complete" element={<TopupCompletePage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/change-password" element={<ChangePasswordPage />} />
-          </Route>
+            {/* Signed-in only */}
+            <Route element={<RequireAuth />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/upload-doc" element={<UploadDocumentPage />} />
+              <Route path="/configure-print" element={<ConfigurePrintJobPage />} />
+              <Route path="/printer-terminals" element={<PrinterTerminalsPage />} />
+              <Route path="/print-history" element={<PrintHistoryPage />} />
+              <Route path="/print-job-details/:id" element={<PrintJobDetailsPage />} />
+              <Route path="/print-job-details" element={<Navigate to="/print-history" replace />} />
+              <Route path="/wallet" element={<WalletPage />} />
+              <Route path="/wallet/topup-complete" element={<TopupCompletePage />} />
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/change-password" element={<ChangePasswordPage />} />
+            </Route>
 
-          {/* Signed-out only */}
-          <Route element={<RedirectIfSignedIn />}>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignUpPage />} />
-          </Route>
+            {/* Signed-out only */}
+            <Route element={<RedirectIfSignedIn />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignUpPage />} />
+            </Route>
 
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-          <Route path="/terms-of-service" element={<TermsOfServicePage />} />
-          <Route path="/help" element={<HelpPage />} />
-          <Route path="/about" element={<AboutUsPage />} />
-        </Routes>
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+            <Route path="/terms-of-service" element={<TermsOfServicePage />} />
+            <Route path="/help" element={<HelpPage />} />
+            <Route path="/about" element={<AboutUsPage />} />
+          </Routes>
+        </DialogProvider>
       </AuthProvider>
     </BrowserRouter>
   )

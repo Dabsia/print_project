@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import Header from '../components/Header/Header'
 import FormMessage from '../components/auth/FormMessage'
+import { useDialog } from '../components/ui/dialogContext'
 import { formatFileSize, openDocument, setDraftDocumentIds } from '../lib/documents'
 import {
   COLOR_MODE_LABELS,
@@ -30,6 +31,7 @@ export default function PrintJobDetailsPage() {
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const dialog = useDialog()
 
   const [job, setJob] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -101,10 +103,16 @@ export default function PrintJobDetailsPage() {
 
   const handleCancel = async () => {
     const paid = Boolean(job.paidAt)
-    const question = paid
-      ? `Cancel this print job? ${formatNaira(job.totalKobo)} will go back to your wallet.`
-      : 'Cancel this print job? You can create it again later while the documents are still stored.'
-    if (!window.confirm(question)) return
+    const confirmed = await dialog.confirm({
+      title: 'Cancel this print job?',
+      message: paid
+        ? `${formatNaira(job.totalKobo)} will go back to your wallet straight away, and the collection code will stop working.`
+        : 'Nothing has been charged. You can create the job again later while your documents are still stored.',
+      confirmLabel: paid ? 'Cancel & refund' : 'Cancel job',
+      cancelLabel: 'Keep job',
+      tone: 'danger',
+    })
+    if (!confirmed) return
     setCancelling(true)
     setMessage(null)
     try {
@@ -155,8 +163,8 @@ export default function PrintJobDetailsPage() {
     return (
       <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
         <Header />
-        <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
-          <Link to="/print-history" className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6">
+        <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-5xl mx-auto w-full">
+          <Link to="/print-history" className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1">
             <ArrowLeft className="w-4 h-4" /> Back
           </Link>
           {loadError ? <FormMessage>{loadError}</FormMessage> : <p className="text-gray-500">Loading print job…</p>}
@@ -176,17 +184,17 @@ export default function PrintJobDetailsPage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 px-6 py-8 max-w-5xl mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-5xl mx-auto w-full">
         <Link
           to="/print-history"
-          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
         </Link>
 
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Print Job Details</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Print Job Details</h1>
           <p className="text-gray-500 text-sm mt-1">
             View configuration, payment summary, and collection status for this print job
           </p>
@@ -198,12 +206,12 @@ export default function PrintJobDetailsPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
 
           {/* Document Information */}
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-base font-bold text-gray-900 mb-6">Document Information</h2>
-            <div className="space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100">
+            <h2 className="text-base font-bold text-gray-900 mb-4 sm:mb-6">Document Information</h2>
+            <div className="space-y-4 sm:space-y-5">
               <Row label="Job Reference">#{job.reference}</Row>
               <Row label="Created">{formatDate(job.createdAt, true)}</Row>
               <Row label="Job Status">
@@ -232,9 +240,9 @@ export default function PrintJobDetailsPage() {
           </div>
 
           {/* Print Configuration */}
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-base font-bold text-gray-900 mb-6">Print Configuration</h2>
-            <div className="space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100">
+            <h2 className="text-base font-bold text-gray-900 mb-4 sm:mb-6">Print Configuration</h2>
+            <div className="space-y-4 sm:space-y-5">
               <Row label="Color Mode">{COLOR_MODE_LABELS[job.colorMode]}</Row>
               <Row label="Paper Size">{PAPER_SIZE_LABELS[job.paperSize]}</Row>
               <Row label="Copies">{job.copies} {job.copies === 1 ? 'Copy' : 'Copies'}</Row>
@@ -244,9 +252,9 @@ export default function PrintJobDetailsPage() {
           </div>
 
           {/* Cost Summary */}
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-base font-bold text-gray-900 mb-6">Cost Summary</h2>
-            <div className="space-y-5">
+          <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100">
+            <h2 className="text-base font-bold text-gray-900 mb-4 sm:mb-6">Cost Summary</h2>
+            <div className="space-y-4 sm:space-y-5">
               <Row label="Cost per Page">{formatNaira(job.unitPriceKobo)}</Row>
               <Row label="Pages per Copy">{job.pagesPerCopy}</Row>
               <Row label="Copies">{job.copies}</Row>
@@ -259,9 +267,9 @@ export default function PrintJobDetailsPage() {
             </div>
           </div>
 
-          {/* OTP & Collection */}
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-base font-bold text-gray-900 mb-6">OTP & Collection</h2>
+          {/* OTP & Collection: first on phones, since paying or collecting is what the student came for */}
+          <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100 order-first lg:order-none">
+            <h2 className="text-base font-bold text-gray-900 mb-4 sm:mb-6">OTP & Collection</h2>
             {awaitingPayment && (
               <div className="space-y-4">
                 <div className="flex items-start gap-3 bg-yellow-50 border border-yellow-100 rounded-lg p-4">
@@ -302,12 +310,12 @@ export default function PrintJobDetailsPage() {
             {(waitingToCollect || job.status === 'PRINTING') && job.collectionCode && (
               <div>
                 <p className="text-[10px] font-bold text-gray-400 tracking-widest mb-3 uppercase">PRINT COLLECTION OTP</p>
-                <div className="flex items-center justify-between gap-3 bg-gray-50 border border-gray-100 rounded-lg p-3">
-                  <div className="flex gap-1.5" aria-label={`Collection code ${job.collectionCode.split('').join(' ')}`}>
+                <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-3 bg-gray-50 border border-gray-100 rounded-lg p-3">
+                  <div className="flex gap-1 sm:gap-1.5" aria-label={`Collection code ${job.collectionCode.split('').join(' ')}`}>
                     {job.collectionCode.split('').map((digit, index) => (
                       <span
                         key={index}
-                        className="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 rounded text-sm font-bold text-gray-900"
+                        className="w-8 h-9 sm:h-8 flex items-center justify-center bg-white border border-gray-200 rounded text-base sm:text-sm font-bold text-gray-900 tabular-nums"
                       >
                         {digit}
                       </span>
@@ -315,7 +323,7 @@ export default function PrintJobDetailsPage() {
                   </div>
                   <button
                     onClick={handleCopyCode}
-                    className="flex items-center gap-1.5 text-teal-600 font-semibold text-[11px] hover:text-teal-700 transition-colors bg-teal-50 px-3 py-1.5 rounded-md flex-shrink-0"
+                    className="flex items-center justify-center gap-1.5 text-teal-600 font-semibold text-xs min-[380px]:text-[11px] hover:text-teal-700 transition-colors bg-teal-50 px-3 py-2 min-[380px]:py-1.5 rounded-md flex-shrink-0"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     {copied ? 'Copied!' : 'Copy Code'}
@@ -348,7 +356,7 @@ export default function PrintJobDetailsPage() {
 
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row justify-end gap-4 mt-8">
+        <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 sm:gap-4 mt-6 sm:mt-8">
           {(awaitingPayment || waitingToCollect) && (
             <button
               onClick={handleCancel}

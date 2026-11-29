@@ -80,8 +80,8 @@ export default function TopupCompletePage() {
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
-      <main className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 w-full max-w-md text-center" aria-live="polite">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+        <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-gray-100 w-full max-w-md text-center" aria-live="polite">
           <div className="flex justify-center mb-4">{icon}</div>
           <h1 className="text-xl font-bold text-gray-900 mb-2">{title}</h1>
           <p className="text-sm text-gray-500 leading-relaxed mb-6">{text}</p>

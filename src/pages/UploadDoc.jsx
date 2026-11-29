@@ -97,11 +97,11 @@ export default function UploadDocumentPage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-12">
+      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
         {/* Back Button */}
         <Link
           to="/dashboard"
-          className="flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           BACK
@@ -109,7 +109,7 @@ export default function UploadDocumentPage() {
 
         {/* Page Title & Subtitle */}
         <div className="text-center max-w-lg mb-10">
-          <h1 className="text-3xl font-bold text-gray-900 mb-3">Upload Document</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">Upload Document</h1>
           <p className="text-gray-500 text-sm">
             Upload your file to your private YourSmartPrint space. Print settings and payment come next.
           </p>
@@ -118,7 +118,7 @@ export default function UploadDocumentPage() {
         {/* Upload Drop Zone */}
         <div className="w-full max-w-2xl">
           <div
-            className={`border-2 border-dashed rounded-2xl bg-white p-12 flex flex-col items-center justify-center text-center cursor-pointer group transition-colors ${
+            className={`border-2 border-dashed rounded-2xl bg-white p-8 sm:p-12 flex flex-col items-center justify-center text-center cursor-pointer group transition-colors ${
               isDragging ? 'border-teal-500 bg-teal-50' : 'border-gray-300 hover:border-teal-500'
             } ${isSaving ? 'opacity-50 cursor-wait' : ''}`}
             onDragOver={handleDragOver}

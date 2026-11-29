@@ -76,31 +76,31 @@ export default function ProfilePage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 px-6 py-8 max-w-6xl mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-6xl mx-auto w-full">
         {/* Back Button */}
         <Link 
           to="/dashboard" 
-          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
         </Link>
 
         {/* Main Grid Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           
           {/* Left Column: Profile Card + Logout */}
           <div className="lg:col-span-1 space-y-4">
             
             {/* Profile Card */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex flex-col items-center text-center">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 flex flex-col items-center text-center">
               {/* Avatar */}
-              <div className="w-24 h-24 bg-teal-600 rounded-full flex items-center justify-center mb-4 shadow-inner">
-                <span className="text-3xl font-bold text-white tracking-wide">{initials}</span>
+              <div className="w-20 h-20 sm:w-24 sm:h-24 bg-teal-600 rounded-full flex items-center justify-center mb-4 shadow-inner">
+                <span className="text-2xl sm:text-3xl font-bold text-white tracking-wide">{initials}</span>
               </div>
 
               {/* Name */}
-              <h2 className="text-xl font-bold text-gray-900 mb-1">{fullName}</h2>
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-1 break-words">{fullName}</h2>
 
               {/* Email */}
               <p className="text-sm text-gray-500 mb-3 break-all">{user.email}</p>
@@ -112,7 +112,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Logout Card */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div className="hidden lg:block bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
               <h3 className="text-sm font-bold text-gray-900 mb-1">Log Out</h3>
               <p className="text-xs text-gray-500 mb-4">
                 Sign out of your YourSmartPrint account on this device.
@@ -128,10 +128,10 @@ export default function ProfilePage() {
           </div>
 
           {/* Right Column: Personal Info + Settings */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
 
             {/* Personal Information Card */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
               <h2 className="text-base font-bold text-gray-900 mb-6">Personal Information</h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
@@ -162,7 +162,9 @@ export default function ProfilePage() {
               <div className="mb-5">
                 <label className="block text-xs font-medium text-gray-600 mb-2">Phone Number</label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
@@ -179,14 +181,14 @@ export default function ProfilePage() {
               <button
                 onClick={handleSaveChanges}
                 disabled={saving}
-                className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-colors"
+                className="w-full sm:w-auto bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-colors"
               >
                 {saving ? 'Saving…' : 'Save Changes'}
               </button>
             </div>
 
             {/* Security Settings Card */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
               <h2 className="text-base font-bold text-gray-900 mb-6">Security Settings</h2>
 
               <Link to="/change-password" className="w-full flex items-center justify-between py-2 hover:opacity-80 transition-opacity">
@@ -199,7 +201,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Print Preferences Card */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
               <h2 className="text-base font-bold text-gray-900 mb-6">Print Preferences</h2>
               {preferenceError && (
                 <div className="mb-4">
@@ -256,6 +258,20 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Logout Card: last on phones */}
+            <div className="lg:hidden bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
+              <h3 className="text-sm font-bold text-gray-900 mb-1">Log Out</h3>
+              <p className="text-xs text-gray-500 mb-4">
+                Sign out of your YourSmartPrint account on this device.
+              </p>
+              <button
+                onClick={handleSignOut}
+                className="w-full border border-red-300 text-red-500 font-semibold text-sm py-2.5 rounded-lg hover:bg-red-50 transition-colors"
+              >
+                Sign Out
+              </button>
             </div>
 
           </div>

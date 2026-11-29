@@ -8,6 +8,7 @@ import { formatDate, formatNaira } from '../lib/printJobs'
 import { getWallet, listTransactions, nairaInputToKobo, startTopup } from '../lib/wallet'
 
 const FILTERS = ['All', 'Credit', 'Debit', 'Refund']
+const QUICK_AMOUNTS = [500, 1000, 2000, 5000]
 
 // How each kind of ledger entry is shown.
 const ENTRY = {
@@ -120,11 +121,11 @@ export default function WalletPage() {
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col">
       <Header />
 
-      <main className="flex-1 px-6 py-8 max-w-6xl mx-auto w-full">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-6xl mx-auto w-full">
         {/* Back Button */}
         <Link 
           to="/dashboard" 
-          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
@@ -137,17 +138,17 @@ export default function WalletPage() {
           <div className="lg:col-span-1 space-y-4">
             
             {/* Available Printing Credit Card - Dark Navy Background */}
-            <div className="bg-slate-900 rounded-2xl p-6 text-white shadow-sm">
+            <div className="bg-slate-900 rounded-2xl p-4 sm:p-6 text-white shadow-sm">
               <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase mb-4">
                 AVAILABLE PRINTING CREDIT
               </p>
-              <p className="text-4xl font-bold mb-8 tracking-tight">
+              <p className="text-3xl sm:text-4xl font-bold mb-6 sm:mb-8 tracking-tight">
                 {wallet ? formatNaira(wallet.wallet.balanceKobo).replace('N', '₦') : '—'}
               </p>
               
-              <div className="flex items-center gap-4">
-                <span className="text-xs text-gray-400">Account Owner</span>
-                <span className="text-sm font-semibold text-white">{`${user.firstName} ${user.lastName}`.trim()}</span>
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <span className="text-xs text-gray-400 flex-shrink-0">Account Owner</span>
+                <span className="text-sm font-semibold text-white truncate">{`${user.firstName} ${user.lastName}`.trim()}</span>
               </div>
             </div>
 
@@ -180,6 +181,26 @@ export default function WalletPage() {
                 </button>
               </div>
               <FieldError>{topUpError}</FieldError>
+              <div className="mt-3 grid grid-cols-4 gap-2" role="group" aria-label="Quick amounts">
+                {QUICK_AMOUNTS.map((naira) => (
+                  <button
+                    key={naira}
+                    type="button"
+                    onClick={() => {
+                      setTopUpAmount(String(naira))
+                      setTopUpError('')
+                    }}
+                    aria-pressed={nairaInputToKobo(topUpAmount) === naira * 100}
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
+                      nairaInputToKobo(topUpAmount) === naira * 100
+                        ? 'border-teal-500 bg-teal-50 text-teal-700'
+                        : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    ₦{naira.toLocaleString()}
+                  </button>
+                ))}
+              </div>
               <p className="mt-3 text-[11px] text-gray-400 leading-relaxed">
                 {wallet && !wallet.paymentsEnabled
                   ? "Topping up isn't available right now."
@@ -191,14 +212,14 @@ export default function WalletPage() {
 
           {/* Right Column: Transaction History */}
           <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 h-full">
+            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 h-full">
               
               {/* Header with Filters */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
                 <h2 className="text-base font-bold text-gray-900">Transaction History</h2>
                 
                 {/* Filter Buttons */}
-                <div className="flex gap-1.5 overflow-x-auto">
+                <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {FILTERS.map((filter) => (
                     <button
                       key={filter}
@@ -237,32 +258,32 @@ export default function WalletPage() {
                   filteredTransactions.map((transaction) => (
                     <div
                       key={transaction.id}
-                      className="flex items-center justify-between gap-4 p-4 bg-gray-50/50 rounded-xl border border-gray-100"
+                      className="flex items-center justify-between gap-3 sm:gap-4 p-3 sm:p-4 bg-gray-50/50 rounded-xl border border-gray-100"
                     >
-                      <div className="flex items-center gap-4 min-w-0">
+                      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                         {/* Icon Wrapper */}
                         <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border border-gray-100 shadow-sm flex-shrink-0">
                           {getTransactionIcon(ENTRY[transaction.type]?.kind)}
                         </div>
                         <div className="min-w-0">
                           {transaction.jobId ? (
-                            <Link to={`/print-job-details/${transaction.jobId}`} className="font-semibold text-gray-900 text-sm hover:text-teal-700 truncate block">
+                            <Link to={`/print-job-details/${transaction.jobId}`} className="font-semibold text-gray-900 text-sm hover:text-teal-700 block line-clamp-2 sm:line-clamp-none sm:truncate">
                               {transaction.description}
                             </Link>
                           ) : (
-                            <p className="font-semibold text-gray-900 text-sm truncate">{transaction.description}</p>
+                            <p className="font-semibold text-gray-900 text-sm line-clamp-2 sm:line-clamp-none sm:truncate">{transaction.description}</p>
                           )}
-                          <p className="text-gray-400 text-xs mt-0.5">{formatDate(transaction.createdAt, true)}</p>
+                          <p className="text-gray-400 text-xs mt-0.5 whitespace-nowrap">{formatDate(transaction.createdAt, true)}</p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4 flex-shrink-0">
-                        <span className={`font-bold text-sm ${
+                      <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4 flex-shrink-0">
+                        <span className={`font-bold text-sm whitespace-nowrap ${
                           transaction.amountKobo > 0 ? 'text-teal-600' : 'text-red-500'
                         }`}>
                           {transaction.amountKobo > 0 ? '+' : '-'}{formatNaira(Math.abs(transaction.amountKobo)).replace('N', '₦')}
                         </span>
-                        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(ENTRY[transaction.type]?.status)}`}>
+                        <span className={`px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(ENTRY[transaction.type]?.status)}`}>
                           {ENTRY[transaction.type]?.status}
                         </span>
                       </div>

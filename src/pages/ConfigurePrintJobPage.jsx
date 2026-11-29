@@ -1,4 +1,4 @@
-import { ArrowLeft, X, Plus, ArrowRight, FileText } from 'lucide-react'
+import { ArrowLeft, X, Plus, ArrowRight, Eye, FileText } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Header from '../components/Header/Header'
 import FormMessage, { FieldError } from '../components/auth/FormMessage'
@@ -247,17 +247,17 @@ export default function ConfigurePrintJobPage() {
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 flex flex-col relative">
       <Header />
-      <main className="flex-1 px-6 py-8 max-w-7xl mx-auto w-full">
-        <Link to="/upload-doc" className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-6">
+      <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 pb-28 lg:pb-8 max-w-7xl mx-auto w-full">
+        <Link to="/upload-doc" className="inline-flex items-center gap-1 text-teal-600 font-bold text-xs tracking-wider hover:text-teal-700 transition-colors mb-4 sm:mb-6 py-1">
           <ArrowLeft className="w-4 h-4" /> Back
         </Link>
 
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Configure Print Job</h1>
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Configure Print Job</h1>
           <p className="text-gray-500 text-sm">Choose how you want your document printed and view immediate cost estimations.</p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
           <div className="lg:col-span-2 space-y-4">
 
             {/* Hidden Input for Add More Documents */}
@@ -274,40 +274,42 @@ export default function ConfigurePrintJobPage() {
             {documents.map((doc, index) => (
               <div
                 key={doc.id}
-                className="bg-white rounded-xl p-6 shadow-sm border border-gray-100"
+                className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100"
               >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center flex-shrink-0">
+                <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                    <div className="w-10 h-10 sm:w-12 sm:h-12 bg-red-50 rounded-lg flex items-center justify-center flex-shrink-0">
                       {doc.contentType.startsWith('image/') ? (
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-500">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-500">
                           <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                           <circle cx="8.5" cy="8.5" r="1.5" />
                           <polyline points="21 15 16 10 5 21" />
                         </svg>
                       ) : (
-                        <FileText className="w-6 h-6 text-red-500" />
+                        <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-red-500" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-gray-900 text-lg truncate">{doc.name}</p>
-                      <p className="text-gray-500 text-sm mt-0.5">
+                      <p className="font-semibold text-gray-900 text-base sm:text-lg break-words line-clamp-2 sm:truncate">{doc.name}</p>
+                      <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
                         {formatFileSize(doc.sizeBytes)} • {doc.pageCount} {doc.pageCount === 1 ? 'Page' : 'Pages'}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 flex-shrink-0">
+                  <div className="flex items-center gap-1 sm:gap-4 flex-shrink-0">
                     <button
                       onClick={() => handleViewFile(doc)}
-                      className="text-teal-600 font-semibold text-sm hover:text-teal-700 transition-colors"
+                      aria-label={`View ${doc.name}`}
+                      className="w-9 h-9 sm:w-auto sm:h-auto rounded-full sm:rounded-none flex items-center justify-center text-teal-600 font-semibold text-sm hover:text-teal-700 hover:bg-teal-50 sm:hover:bg-transparent transition-colors"
                     >
-                      View File
+                      <Eye className="w-4 h-4 sm:hidden" aria-hidden="true" />
+                      <span className="hidden sm:inline">View File</span>
                     </button>
                     <button
                       onClick={() => handleRemoveDocument(doc.id)}
                       disabled={removingId === doc.id || submitting}
                       aria-label={`Remove ${doc.name}`}
-                      className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 disabled:opacity-50 transition-colors"
+                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 disabled:opacity-50 transition-colors"
                     >
                       <X className="w-4 h-4 text-gray-500" />
                     </button>
@@ -316,7 +318,7 @@ export default function ConfigurePrintJobPage() {
 
                 {/* Page range for this document (a single image is always one page) */}
                 {doc.pageCount > 1 && (
-                  <div className="mt-4 pt-4 border-t border-gray-100">
+                  <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-gray-100">
                     <label htmlFor={`range-${doc.id}`} className="block text-sm font-medium text-gray-700 mb-2">
                       Pages to Print
                     </label>
@@ -357,17 +359,17 @@ export default function ConfigurePrintJobPage() {
             </button>
 
             {/* Print Settings */}
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-              <h2 className="text-lg font-bold text-gray-900 mb-6">Print Settings</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div>
+            <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100">
+              <h2 className="text-lg font-bold text-gray-900 mb-4 sm:mb-6">Print Settings</h2>
+              <div className="grid grid-cols-2 gap-4 sm:gap-5">
+                <div className="col-span-2 md:col-span-1">
                   <label className="block text-sm font-medium text-gray-700 mb-2">Color Mode</label>
                   <select value={colorMode} onChange={(e) => setColorMode(e.target.value)} className="w-full px-4 py-3 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent">
                     <option value="BW">Black & White{priceLabel('BW')}</option>
                     <option value="COLOR">Color{priceLabel('COLOR')}</option>
                   </select>
                 </div>
-                <div>
+                <div className="col-span-2 md:col-span-1">
                   <label className="block text-sm font-medium text-gray-700 mb-2">Paper Size</label>
                   <select value={paperSize} onChange={(e) => setPaperSize(e.target.value)} className="w-full px-4 py-3 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent">
                     <option value="A4">A4 Standard</option>
@@ -375,7 +377,7 @@ export default function ConfigurePrintJobPage() {
                     <option value="LETTER">Letter</option>
                   </select>
                 </div>
-                <div>
+                <div className="hidden md:block">
                   <label className="block text-sm font-medium text-gray-700 mb-2">Total Pages</label>
                   <input type="text" value={showFigure(quote?.pagesPerCopy)} readOnly className="w-full px-4 py-3 border border-gray-200 rounded-lg bg-gray-100 text-gray-500 cursor-not-allowed focus:outline-none" />
                 </div>
@@ -395,8 +397,10 @@ export default function ConfigurePrintJobPage() {
                   <FieldError>{copiesProblem}</FieldError>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Double-Sided Printing</label>
-                  <div className="flex items-center h-[50px] px-4 border border-gray-200 rounded-lg bg-gray-50">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Double-Sided<span className="hidden sm:inline"> Printing</span>
+                  </label>
+                  <div className="flex items-center h-[50px] px-3 sm:px-4 border border-gray-200 rounded-lg bg-gray-50">
                     <button
                       onClick={() => setDoubleSided(!doubleSided)}
                       role="switch"
@@ -406,7 +410,7 @@ export default function ConfigurePrintJobPage() {
                     >
                       <span className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${doubleSided ? 'left-7' : 'left-1'}`} />
                     </button>
-                    <span className="ml-3 text-sm text-gray-600">{doubleSided ? 'On' : 'Off'}</span>
+                    <span className="ml-2 sm:ml-3 text-sm text-gray-600">{doubleSided ? 'On' : 'Off'}</span>
                   </div>
                 </div>
               </div>
@@ -415,9 +419,9 @@ export default function ConfigurePrintJobPage() {
 
           {/* Price Details */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 sticky top-8">
-              <h2 className="text-lg font-bold text-gray-900 mb-6">Price Details</h2>
-              <div className="space-y-4 mb-6">
+            <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100 lg:sticky lg:top-24">
+              <h2 className="text-lg font-bold text-gray-900 mb-4 sm:mb-6">Price Details</h2>
+              <div className="space-y-4 lg:mb-6">
                 <div className="flex justify-between text-sm"><span className="text-gray-600">Color mode fee</span><span className="text-gray-900 font-medium">{showFigure(quote && `${formatNaira(quote.unitPriceKobo)} / pg`)}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-gray-600">Documents</span><span className="text-gray-900 font-medium">{documents.length} {documents.length === 1 ? 'file' : 'files'}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-gray-600">Total pages</span><span className="text-gray-900 font-medium">{showFigure(quote && `${quote.pagesPerCopy} pages`)}</span></div>
@@ -433,14 +437,14 @@ export default function ConfigurePrintJobPage() {
                 </div>
               </div>
               {quoteError.general && (
-                <div className="mb-4">
+                <div className="mb-0 lg:mb-4">
                   <FormMessage>{quoteError.general}</FormMessage>
                 </div>
               )}
               <button
                 onClick={handleProceed}
                 disabled={!canProceed}
-                className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3.5 rounded-lg transition-colors flex items-center justify-center gap-2"
+                className="hidden lg:flex w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3.5 rounded-lg transition-colors items-center justify-center gap-2"
               >
                 {submitting ? 'Creating print job…' : <>Proceed to Print <ArrowRight className="w-4 h-4" /></>}
               </button>
@@ -448,6 +452,27 @@ export default function ConfigurePrintJobPage() {
           </div>
         </div>
       </main>
+
+      {/* On phones and tablets, keep the total and the Proceed button in reach. */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-gray-500">
+              Total{quote && !quoting ? ` • ${quote.totalPages} ${quote.totalPages === 1 ? 'page' : 'pages'}` : ''}
+            </p>
+            <p className="text-lg font-bold text-teal-600 leading-tight">
+              {showFigure(quote && formatNaira(quote.totalKobo))}
+            </p>
+          </div>
+          <button
+            onClick={handleProceed}
+            disabled={!canProceed}
+            className="flex-shrink-0 bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-3 rounded-lg transition-colors flex items-center gap-2"
+          >
+            {submitting ? 'Creating…' : <>Proceed <ArrowRight className="w-4 h-4" /></>}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

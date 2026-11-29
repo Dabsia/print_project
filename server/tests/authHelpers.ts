@@ -9,6 +9,7 @@ import { loadConfig } from '../src/config/env.js';
 import { createLogger } from '../src/lib/logger.js';
 import { FileNotFoundError, type FileStore } from '../src/lib/fileStore.js';
 import type { Mail, Mailer } from '../src/lib/mailer.js';
+import type { PaystackClient } from '../src/lib/paystack.js';
 import { createPrisma } from '../src/lib/prisma.js';
 import { buildFeatures } from '../src/routes/index.js';
 import { baseEnv, captureLogs, FRONTEND } from './helpers.js';
@@ -54,7 +55,12 @@ export function memoryFileStore() {
 }
 
 export function buildAuthApp(
-  options: { env?: Record<string, string>; rateLimitStore?: (prefix: string) => Store; store?: FileStore } = {},
+  options: {
+    env?: Record<string, string>;
+    rateLimitStore?: (prefix: string) => Store;
+    store?: FileStore;
+    paystack?: PaystackClient | null;
+  } = {},
 ) {
   const config = loadConfig({ ...baseEnv, ...options.env });
   const logs = captureLogs();
@@ -62,12 +68,13 @@ export function buildAuthApp(
   const { mailer, sent } = captureMailer();
   const memory = memoryFileStore();
   const store = options.store ?? memory.store;
-  const { routes, auth, tokens, documents, jobs } = buildFeatures({
+  const { routes, auth, tokens, documents, jobs, wallet } = buildFeatures({
     config,
     logger,
     prisma,
     mailer,
     store,
+    paystack: options.paystack ?? null,
     ...(options.rateLimitStore ? { rateLimitStore: options.rateLimitStore } : {}),
   });
   const app = createApp({
@@ -76,7 +83,7 @@ export function buildAuthApp(
     readinessChecks: { database: async () => {}, redis: async () => {} },
     routes,
   });
-  return { app, logs, sent, auth, tokens, config, documents, jobs, files: memory.files };
+  return { app, logs, sent, auth, tokens, config, documents, jobs, wallet, files: memory.files };
 }
 
 type App = ReturnType<typeof buildAuthApp>['app'];

@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import type { PrismaClient } from '../../lib/prisma.js';
 import { visibleDocuments } from '../documents/documentService.js';
+import { creditWallet } from '../wallet/ledger.js';
 import { CURRENCY, PageRangeError, parsePageRange, priceJob, type Price } from './pricing.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -42,7 +43,7 @@ export type JobInput = z.infer<typeof jobBody>;
 
 const SAFE_IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
-const jobInclude = {
+export const jobInclude = {
   items: {
     orderBy: { position: 'asc' },
     include: { document: { select: { deletedAt: true, expiresAt: true } } },
@@ -248,16 +249,34 @@ export class PrintJobService {
     return job;
   }
 
-  /** Only a job that hasn't been paid for can be cancelled (refunds come with payments). */
+  /**
+   * Cancels a job that hasn't started printing. If it was paid for, the money
+   * goes straight back to the wallet (once: the ledger allows one refund per job).
+   */
   async cancel(userId: string, id: string): Promise<JobWithItems> {
     const job = await this.get(userId, id);
-    const { count } = await this.deps.prisma.printJob.updateMany({
-      where: { id: job.id, status: 'AWAITING_PAYMENT', expiresAt: { gt: new Date() } },
-      data: { status: 'CANCELLED', cancelledAt: new Date() },
+    const now = new Date();
+    await this.deps.prisma.$transaction(async (tx) => {
+      const { count } = await tx.printJob.updateMany({
+        where: {
+          id: job.id,
+          OR: [{ status: 'AWAITING_PAYMENT', expiresAt: { gt: now } }, { status: 'QUEUED' }],
+        },
+        data: { status: 'CANCELLED', cancelledAt: now, collectionCode: null },
+      });
+      if (count === 0) {
+        throw new AppError(409, 'JOB_NOT_CANCELLABLE', 'This print job can no longer be cancelled.');
+      }
+      if (job.paidAt) {
+        await creditWallet(tx, {
+          userId,
+          amountKobo: job.totalKobo,
+          type: 'REFUND',
+          description: `Refund: cancelled print job #${job.id.slice(-8).toUpperCase()}`,
+          jobId: job.id,
+        });
+      }
     });
-    if (count === 0) {
-      throw new AppError(409, 'JOB_NOT_CANCELLABLE', 'This print job can no longer be cancelled.');
-    }
     return this.get(userId, id);
   }
 
@@ -292,6 +311,9 @@ export function toJobView(job: JobWithItems, now = new Date()) {
     createdAt: job.createdAt.toISOString(),
     expiresAt: job.expiresAt.toISOString(),
     cancelledAt: job.cancelledAt?.toISOString() ?? null,
+    paidAt: job.paidAt?.toISOString() ?? null,
+    /** Only while the job is waiting to be collected. */
+    collectionCode: job.status === 'QUEUED' || job.status === 'PRINTING' ? job.collectionCode : null,
     items: job.items.map((item) => ({
       documentId: item.documentId,
       documentName: item.documentName,

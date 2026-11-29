@@ -288,11 +288,11 @@ describe('reading, cancelling and expiring jobs', () => {
     expect(again.body.error.code).toBe('JOB_NOT_CANCELLABLE');
   });
 
-  it("won't cancel a paid job (refunds come with payments)", async () => {
+  it("won't cancel a job that has started printing", async () => {
     const { app, token } = await setUp();
     const doc = await uploadPdf(app, token, 1);
     const { body } = await post(app, token, '', { ...settings, items: [{ documentId: doc.id }] });
-    await prisma.printJob.update({ where: { id: body.job.id }, data: { status: 'QUEUED' } });
+    await prisma.printJob.update({ where: { id: body.job.id }, data: { status: 'PRINTING' } });
 
     expect((await post(app, token, `/${body.job.id}/cancel`)).status).toBe(409);
   });

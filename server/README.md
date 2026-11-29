@@ -28,7 +28,7 @@ Check it: `curl http://127.0.0.1:4000/health/ready` should return `{"status":"ok
 | `npm run db:deploy` | Apply migrations (production) |
 | `npm run audit` | Check production dependencies for known vulnerabilities |
 
-## API (Phase 2: accounts, Phase 3: documents, Phase 4: print jobs)
+## API (accounts, documents, print jobs, wallet)
 
 All routes are under `/api/v1`. Errors always look like `{"error": {"code", "message", "requestId", "details?"}}`.
 
@@ -69,6 +69,19 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 
 **Print jobs.** Money is always in kobo (N1 = 100 kobo). Prices per printed page side are in `src/modules/printJobs/pricing.ts` (B&W N50, colour N100; A3 double). Double-sided costs the same per side and only saves paper. Page ranges look like `1-5, 8, 11-13`; overlaps are charged once. A new job is `AWAITING_PAYMENT` and expires after `UNPAID_JOB_TTL_HOURS` (24), or sooner if a document expires first. A document can't be deleted while an unfinished job uses it (409 `DOCUMENT_IN_USE`), and a paid job's documents are kept until it's printed.
 
+| Route | Auth | What it does |
+|---|---|---|
+| `GET /wallet` | bearer | `{wallet: {balanceKobo, currency}, limits, paymentsEnabled}` |
+| `GET /wallet/transactions?limit=&cursor=` | bearer | `{transactions, nextCursor}`: the ledger, newest first |
+| `POST /wallet/topups` | bearer | `{amountKobo, returnTo?}` → 201 `{payment, authorizationUrl}`. Send the browser to `authorizationUrl` (Paystack checkout) |
+| `POST /wallet/topups/:reference/verify` | bearer | Checks with Paystack and credits if paid → `{payment, wallet}`. Called by `/wallet/topup-complete` |
+| `POST /print-jobs/:id/pay` | bearer | Pays from the wallet → `{job, wallet}` with the job `QUEUED` and a 7-digit `collectionCode`. 402 `INSUFFICIENT_FUNDS` with `details.shortfallKobo` |
+| `POST /webhooks/paystack` | signature | Paystack's `charge.success` webhook |
+
+**Wallet and Paystack.** Credit is only added once Paystack confirms a payment: by the student returning to `/wallet/topup-complete` (the server asks Paystack), by Paystack's signed webhook, or by a timer that re-checks unconfirmed payments every 15 minutes. All three are safe to run together; a payment is credited once. Every change to a balance is written with a ledger entry in one transaction, the database refuses negative balances, and a job can be paid once and refunded once. Cancelling a paid job before it prints refunds it to the wallet. Wallet money is print credit only; it can't be withdrawn. Limits: `WALLET_MIN_TOPUP_NAIRA` (100), `WALLET_MAX_TOPUP_NAIRA` (50,000), `WALLET_MAX_BALANCE_NAIRA` (100,000).
+
+**Setting up Paystack.** Put the secret key (Settings → API Keys & Webhooks) in `PAYSTACK_SECRET_KEY`; without it, top-ups are switched off. Production needs the live key (`sk_live_…`) and the webhook URL set in the Paystack dashboard to `https://<api host>/api/v1/webhooks/paystack`. In local development Paystack can't reach the webhook, which is fine: the return page and the timer confirm payments. Paystack's fee comes out of what Paystack pays you; students are credited the full amount.
+
 **File storage.** Development keeps uploads in `server/storage/` (gitignored). Production must use `STORAGE_DRIVER=s3`, which works with Cloudflare R2 or AWS S3:
 
 1. Create a **private** bucket (no public access; files are only served through the API).
@@ -94,6 +107,7 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 - **Uploaded files are checked by their contents**, not by the name or type the browser sends. Page counts (and so prices) come from the server. Nothing is read from an upload until the user is signed in, and compressed uploads are refused.
 - **Each student sees only their own documents.** Someone else's document gets the same 404 as one that doesn't exist. Storage keys are random and never contain the file name.
 - **Prices come from the server.** A job's price is worked out from the server's page counts and price table, and locked when the job is created. Prices and page counts sent by the browser are rejected.
+- **Money is only credited when Paystack confirms it**, never because the browser says so. Webhooks are accepted only with a valid Paystack signature. Amounts are checked against what we asked for. Balances can't go below zero (a database rule), and every change has a matching ledger entry.
 - **Documents expire.** They're personal, so they're deleted after the retention period, and deleting one removes the stored file too (retried until it succeeds).
 - **Exact dependency versions** (`--save-exact`), and audit after adding any.
 

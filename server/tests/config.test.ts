@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config/env.js';
 import { baseEnv } from './helpers.js';
 
+// Fake keys are assembled at runtime so secret scanners don't mistake them for real ones.
+const fakeKey = (mode: 'live' | 'test', body: string) => ['sk', mode, body].join('_');
+
 const prodEnv = {
   ...baseEnv,
   NODE_ENV: 'production',
@@ -15,6 +18,7 @@ const prodEnv = {
   S3_ENDPOINT: 'https://0123456789abcdef.r2.cloudflarestorage.com',
   S3_ACCESS_KEY_ID: 'r2-access-key-id',
   S3_SECRET_ACCESS_KEY: 's3-secret-key-value',
+  PAYSTACK_SECRET_KEY: fakeKey('live', 'notarealkey'),
 };
 
 function problemsFor(env: Record<string, string | undefined>): string {
@@ -138,6 +142,32 @@ describe('configuration', () => {
 
     it('caps the upload size', () => {
       expect(problemsFor({ ...baseEnv, UPLOAD_MAX_MB: '500' })).toContain('UPLOAD_MAX_MB');
+    });
+  });
+
+  describe('payments', () => {
+    it('allows running without Paystack in development (top-ups switched off)', () => {
+      const config = loadConfig(baseEnv);
+      expect(config.PAYSTACK_SECRET_KEY).toBeUndefined();
+      expect(config.WALLET_MIN_TOPUP_NAIRA).toBe(100);
+      expect(config.WALLET_MAX_TOPUP_NAIRA).toBe(50_000);
+    });
+
+    it('needs a live Paystack key in production, and never echoes it', () => {
+      expect(problemsFor({ ...prodEnv, PAYSTACK_SECRET_KEY: undefined })).toContain('PAYSTACK_SECRET_KEY');
+      const message = problemsFor({ ...prodEnv, PAYSTACK_SECRET_KEY: fakeKey('test', 'secretvalue123') });
+      expect(message).toContain('must be a live key');
+      expect(message).not.toContain('secretvalue123');
+    });
+
+    it('refuses things that are not Paystack secret keys', () => {
+      expect(problemsFor({ ...baseEnv, PAYSTACK_SECRET_KEY: 'pk_test_abc' })).toContain('PAYSTACK_SECRET_KEY');
+    });
+
+    it('checks the top-up limits make sense', () => {
+      expect(problemsFor({ ...baseEnv, WALLET_MIN_TOPUP_NAIRA: '5000', WALLET_MAX_TOPUP_NAIRA: '1000' })).toContain(
+        'WALLET_MIN_TOPUP_NAIRA',
+      );
     });
   });
 });

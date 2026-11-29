@@ -4,19 +4,24 @@ import Button from '../components/Button'
 import Header from '../components/Header/Header'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { formatDate, jobStatus, jobTitle, listJobs } from '../lib/printJobs'
+import { formatDate, formatNaira, jobStatus, jobTitle, listJobs } from '../lib/printJobs'
+import { getWallet } from '../lib/wallet'
 
 export default function DashboardPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const gotoHelp = () => {navigate('/help')}
   const [recentJobs, setRecentJobs] = useState(null)
+  const [balanceKobo, setBalanceKobo] = useState(null)
 
   useEffect(() => {
     let cancelled = false
     listJobs({ limit: 3 })
       .then((page) => !cancelled && setRecentJobs(page.jobs))
       .catch(() => !cancelled && setRecentJobs([]))
+    getWallet()
+      .then((data) => !cancelled && setBalanceKobo(data.wallet.balanceKobo))
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -116,7 +121,7 @@ export default function DashboardPage() {
                 <p className="text-xs font-medium text-gray-400 tracking-wider mb-2">
                   AVAILABLE PRINTING CREDIT
                 </p>
-                <p className="text-3xl font-bold">N1,250.00</p>
+                <p className="text-3xl font-bold">{balanceKobo === null ? '—' : formatNaira(balanceKobo)}</p>
               </div>
 
               <div className="space-y-3">

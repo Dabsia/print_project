@@ -4,6 +4,7 @@ import { ConfigError, loadConfig, type Config } from './config/env.js';
 import { fileStoreFromConfig } from './lib/fileStore.js';
 import { createLogger } from './lib/logger.js';
 import { logMailer, smtpMailer } from './lib/mailer.js';
+import { paystackClient } from './lib/paystack.js';
 import { createPrisma } from './lib/prisma.js';
 import { createRedis } from './lib/redis.js';
 import { buildFeatures } from './routes/index.js';
@@ -40,7 +41,18 @@ const mailer =
 
 const store = fileStoreFromConfig(config);
 
-const { routes, documents, jobs } = buildFeatures({ config, logger, prisma, mailer, store, rateLimitStore: redisStore });
+const paystack = config.PAYSTACK_SECRET_KEY ? paystackClient(config.PAYSTACK_SECRET_KEY, config.PAYSTACK_BASE_URL) : null;
+if (!paystack) logger.warn('PAYSTACK_SECRET_KEY is not set: wallet top-ups are switched off');
+
+const { routes, documents, jobs, wallet } = buildFeatures({
+  config,
+  logger,
+  prisma,
+  mailer,
+  store,
+  paystack,
+  rateLimitStore: redisStore,
+});
 
 const app = createApp({
   config,
@@ -66,6 +78,12 @@ server.requestTimeout = 120_000;
 server.keepAliveTimeout = 65_000;
 
 async function cleanUp(): Promise<void> {
+  try {
+    const { checked, abandoned } = await wallet.reconcilePending();
+    if (checked > 0 || abandoned > 0) logger.info({ checked, abandoned }, 'checked unconfirmed payments with Paystack');
+  } catch (err) {
+    logger.error({ err }, 'payment reconciliation failed; will retry');
+  }
   try {
     const expired = await jobs.expireUnpaid();
     if (expired > 0) logger.info({ expired }, 'marked unpaid print jobs as expired');

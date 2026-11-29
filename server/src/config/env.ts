@@ -84,6 +84,18 @@ const schema = z
     /** An unpaid print job expires after this many hours. */
     UNPAID_JOB_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     MAX_UNPAID_JOBS: z.coerce.number().int().min(1).max(100).default(20),
+
+    // --- Wallet and payments (Phase 5) ---
+    /** From the Paystack dashboard: Settings -> API Keys & Webhooks. Server only; never sent to the browser. */
+    PAYSTACK_SECRET_KEY: z
+      .string()
+      .regex(/^sk_(test|live)_[A-Za-z0-9]+$/, 'must be a Paystack secret key (sk_test_... or sk_live_...)')
+      .optional(),
+    PAYSTACK_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.paystack.co'),
+    WALLET_MIN_TOPUP_NAIRA: z.coerce.number().int().min(50).default(100),
+    WALLET_MAX_TOPUP_NAIRA: z.coerce.number().int().max(1_000_000).default(50_000),
+    /** Keeps the amount held for any one student small. */
+    WALLET_MAX_BALANCE_NAIRA: z.coerce.number().int().max(5_000_000).default(100_000),
   })
   .superRefine((env, ctx) => {
     if (env.MAIL_DRIVER === 'smtp' && !env.SMTP_URL) {
@@ -98,6 +110,13 @@ const schema = z
       });
     }
 
+    if (env.WALLET_MIN_TOPUP_NAIRA > env.WALLET_MAX_TOPUP_NAIRA) {
+      ctx.addIssue({ code: 'custom', path: ['WALLET_MIN_TOPUP_NAIRA'], message: 'must not be more than WALLET_MAX_TOPUP_NAIRA' });
+    }
+    if (env.WALLET_MAX_TOPUP_NAIRA > env.WALLET_MAX_BALANCE_NAIRA) {
+      ctx.addIssue({ code: 'custom', path: ['WALLET_MAX_TOPUP_NAIRA'], message: 'must not be more than WALLET_MAX_BALANCE_NAIRA' });
+    }
+
     if (env.STORAGE_DRIVER === 's3') {
       for (const key of ['S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'is required when STORAGE_DRIVER is s3' });
@@ -105,6 +124,17 @@ const schema = z
     }
 
     if (env.NODE_ENV !== 'production') return;
+
+    if (!env.PAYSTACK_SECRET_KEY?.startsWith('sk_live_')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYSTACK_SECRET_KEY'],
+        message: 'must be a live key (sk_live_...) in production',
+      });
+    }
+    if (new URL(env.PAYSTACK_BASE_URL).protocol !== 'https:') {
+      ctx.addIssue({ code: 'custom', path: ['PAYSTACK_BASE_URL'], message: 'must use https in production' });
+    }
 
     if (env.STORAGE_DRIVER === 'local') {
       ctx.addIssue({

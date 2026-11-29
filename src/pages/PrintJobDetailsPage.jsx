@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, Printer, XCircle } from 'lucide-react'
+import { ArrowLeft, Clock, Copy, Printer, Wallet, XCircle } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import Header from '../components/Header/Header'
@@ -13,6 +13,7 @@ import {
   getJob,
   jobStatus,
 } from '../lib/printJobs'
+import { getWallet, payForJob, startTopup } from '../lib/wallet'
 
 const FILE_TYPES = { 'application/pdf': 'PDF Document', 'image/jpeg': 'JPG Image', 'image/png': 'PNG Image' }
 
@@ -36,6 +37,9 @@ export default function PrintJobDetailsPage() {
     location.state?.justCreated ? { tone: 'success', text: 'Your print job has been created.' } : null,
   )
   const [cancelling, setCancelling] = useState(false)
+  const [wallet, setWallet] = useState(null) // { wallet: { balanceKobo }, limits, paymentsEnabled }
+  const [paying, setPaying] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   // Show "created" once; a reload shouldn't show it again.
   useEffect(() => {
@@ -47,18 +51,69 @@ export default function PrintJobDetailsPage() {
     getJob(id)
       .then((data) => !cancelled && setJob(data))
       .catch((err) => !cancelled && setLoadError(err.message))
+    getWallet()
+      .then((data) => !cancelled && setWallet(data))
+      .catch(() => {}) // Only used to show the balance next to the Pay button.
     return () => {
       cancelled = true
     }
   }, [id])
 
+  const handlePay = async () => {
+    setPaying(true)
+    setMessage(null)
+    try {
+      const result = await payForJob(job.id)
+      setJob(result.job)
+      setWallet((current) => current && { ...current, wallet: result.wallet })
+      setMessage({ tone: 'success', text: `Paid ${formatNaira(result.job.totalKobo)} from your wallet. Your collection code is below.` })
+    } catch (err) {
+      if (err.code === 'INSUFFICIENT_FUNDS' && err.details) {
+        setWallet((current) => current && { ...current, wallet: { ...current.wallet, balanceKobo: err.details.balanceKobo } })
+      }
+      setMessage({ tone: 'error', text: err.message })
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  // Tops up just enough (or the minimum top-up), then Paystack brings the student back here to pay.
+  const handleTopUpAndReturn = async (shortfallKobo) => {
+    setPaying(true)
+    setMessage(null)
+    try {
+      await startTopup(Math.max(shortfallKobo, wallet.limits.minTopupKobo), `/print-job-details/${job.id}`)
+    } catch (err) {
+      setMessage({ tone: 'error', text: err.message })
+      setPaying(false)
+    }
+  }
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(job.collectionCode)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked; the code is on screen to copy by hand.
+    }
+  }
+
   const handleCancel = async () => {
-    if (!window.confirm('Cancel this print job? You can create it again later while the documents are still stored.')) return
+    const paid = Boolean(job.paidAt)
+    const question = paid
+      ? `Cancel this print job? ${formatNaira(job.totalKobo)} will go back to your wallet.`
+      : 'Cancel this print job? You can create it again later while the documents are still stored.'
+    if (!window.confirm(question)) return
     setCancelling(true)
     setMessage(null)
     try {
       setJob(await cancelJob(job.id))
-      setMessage({ tone: 'success', text: 'The print job has been cancelled.' })
+      if (paid) getWallet().then(setWallet).catch(() => {})
+      setMessage({
+        tone: 'success',
+        text: paid ? `The print job has been cancelled and ${formatNaira(job.totalKobo)} returned to your wallet.` : 'The print job has been cancelled.',
+      })
     } catch (err) {
       setMessage({ tone: 'error', text: err.message })
     } finally {
@@ -112,6 +167,9 @@ export default function PrintJobDetailsPage() {
 
   const status = jobStatus(job.status)
   const awaitingPayment = job.status === 'AWAITING_PAYMENT'
+  const waitingToCollect = job.status === 'QUEUED'
+  const balanceKobo = wallet?.wallet.balanceKobo
+  const shortfallKobo = balanceKobo === undefined ? 0 : Math.max(0, job.totalKobo - balanceKobo)
   const anyAvailable = job.items.some((item) => item.documentAvailable)
 
   return (
@@ -204,24 +262,85 @@ export default function PrintJobDetailsPage() {
           {/* OTP & Collection */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-base font-bold text-gray-900 mb-6">OTP & Collection</h2>
-            {awaitingPayment ? (
-              <div className="flex items-start gap-3 bg-yellow-50 border border-yellow-100 rounded-lg p-4">
-                <Clock className="w-4 h-4 text-yellow-700 mt-0.5 flex-shrink-0" />
-                <div className="text-xs text-yellow-800 leading-relaxed">
-                  <p className="font-semibold">Waiting for payment</p>
-                  <p className="mt-1">
-                    Your collection code will appear here once this job is paid for. Unpaid jobs expire on{' '}
-                    {formatDate(job.expiresAt, true)}.
-                  </p>
+            {awaitingPayment && (
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 bg-yellow-50 border border-yellow-100 rounded-lg p-4">
+                  <Clock className="w-4 h-4 text-yellow-700 mt-0.5 flex-shrink-0" />
+                  <div className="text-xs text-yellow-800 leading-relaxed">
+                    <p className="font-semibold">Waiting for payment</p>
+                    <p className="mt-1">
+                      Pay to get your collection code. Unpaid jobs expire on {formatDate(job.expiresAt, true)}.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-500 flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" /> Wallet balance</span>
+                  <span className="text-gray-900 font-semibold">{balanceKobo === undefined ? '—' : formatNaira(balanceKobo)}</span>
+                </div>
+                {wallet && shortfallKobo > 0 ? (
+                  <button
+                    onClick={() => handleTopUpAndReturn(shortfallKobo)}
+                    disabled={paying || !wallet.paymentsEnabled}
+                    className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm py-3 rounded-lg transition-colors"
+                  >
+                    {paying
+                      ? 'Opening Paystack…'
+                      : `Top up ${formatNaira(Math.max(shortfallKobo, wallet.limits.minTopupKobo))} to pay`}
+                  </button>
+                ) : (
+                  <button
+                    onClick={handlePay}
+                    disabled={paying || !wallet}
+                    className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm py-3 rounded-lg transition-colors"
+                  >
+                    {paying ? 'Paying…' : `Pay ${formatNaira(job.totalKobo)} from wallet`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {(waitingToCollect || job.status === 'PRINTING') && job.collectionCode && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 tracking-widest mb-3 uppercase">PRINT COLLECTION OTP</p>
+                <div className="flex items-center justify-between gap-3 bg-gray-50 border border-gray-100 rounded-lg p-3">
+                  <div className="flex gap-1.5" aria-label={`Collection code ${job.collectionCode.split('').join(' ')}`}>
+                    {job.collectionCode.split('').map((digit, index) => (
+                      <span
+                        key={index}
+                        className="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 rounded text-sm font-bold text-gray-900"
+                      >
+                        {digit}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    onClick={handleCopyCode}
+                    className="flex items-center gap-1.5 text-teal-600 font-semibold text-[11px] hover:text-teal-700 transition-colors bg-teal-50 px-3 py-1.5 rounded-md flex-shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {copied ? 'Copied!' : 'Copy Code'}
+                  </button>
+                </div>
+                <p className="mt-4 text-xs text-gray-500 leading-relaxed">
+                  Enter this code at any YourSmartPrint printer to collect your pages. Keep it private: anyone with the code can collect them.
+                </p>
+                <div className="mt-4 space-y-3">
+                  <Row label="Paid">{formatDate(job.paidAt, true)}</Row>
                 </div>
               </div>
-            ) : (
+            )}
+
+            {!awaitingPayment && !waitingToCollect && job.status !== 'PRINTING' && (
               <div className="flex items-start gap-3 bg-gray-50 border border-gray-100 rounded-lg p-4">
                 <XCircle className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-gray-600 leading-relaxed">
-                  {job.status === 'CANCELLED' && `This job was cancelled on ${formatDate(job.cancelledAt, true)}. Nothing was charged.`}
+                  {job.status === 'CANCELLED' &&
+                    (job.paidAt
+                      ? `This job was cancelled on ${formatDate(job.cancelledAt, true)}. ${formatNaira(job.totalKobo)} was returned to your wallet.`
+                      : `This job was cancelled on ${formatDate(job.cancelledAt, true)}. Nothing was charged.`)}
                   {job.status === 'EXPIRED' && 'This job expired before it was paid for. Nothing was charged.'}
-                  {!['CANCELLED', 'EXPIRED'].includes(job.status) && 'Collection details will appear here.'}
+                  {job.status === 'PRINTED' && 'This job has been printed and collected.'}
+                  {job.status === 'FAILED' && 'This job could not be printed.'}
                 </p>
               </div>
             )}
@@ -230,16 +349,16 @@ export default function PrintJobDetailsPage() {
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row justify-end gap-4 mt-8">
-          {awaitingPayment && (
+          {(awaitingPayment || waitingToCollect) && (
             <button
               onClick={handleCancel}
-              disabled={cancelling}
+              disabled={cancelling || paying}
               className="border border-red-300 text-red-500 font-semibold text-sm px-6 py-3 rounded-lg hover:bg-red-50 disabled:opacity-60 transition-colors bg-white"
             >
-              {cancelling ? 'Cancelling…' : 'Cancel Job'}
+              {cancelling ? 'Cancelling…' : waitingToCollect ? 'Cancel & Refund' : 'Cancel Job'}
             </button>
           )}
-          {!awaitingPayment && anyAvailable && (
+          {!awaitingPayment && !waitingToCollect && anyAvailable && (
             <button onClick={handleReprint} className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
               <Printer className="w-4 h-4" />
               Reprint Document

@@ -12,6 +12,7 @@ import PrinterTerminalsPage from './pages/PrinterTerminalsPage'
 import PrintHistoryPage from './pages/PrintHistoryPage'
 import PrintJobDetailsPage from './pages/PrintJobDetailsPage'
 import WalletPage from './pages/WalletPage'
+import TopupCompletePage from './pages/TopupCompletePage'
 import ProfilePage from './pages/ProfilePage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="/print-job-details/:id" element={<PrintJobDetailsPage />} />
             <Route path="/print-job-details" element={<Navigate to="/print-history" replace />} />
             <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/wallet/topup-complete" element={<TopupCompletePage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>

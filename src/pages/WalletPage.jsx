@@ -1,48 +1,77 @@
 import { ArrowLeft, ArrowUpRight, ArrowDownLeft, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Header from '../components/Header/Header'
+import FormMessage, { FieldError } from '../components/auth/FormMessage'
 import { useAuth } from '../auth/AuthContext'
-
-// Updated data to match the screenshot
-const TRANSACTIONS = [
-  {
-    id: 1,
-    type: 'CREDIT',
-    description: 'Wallet Funded via Paystack',
-    amount: 1000,
-    status: 'SUCCESS',
-    date: 'Today • 10:24 AM'
-  },
-  {
-    id: 2,
-    type: 'DEBIT',
-    description: 'Print Job: Report_Final.pdf',
-    amount: -600,
-    status: 'SUCCESS',
-    date: 'Yesterday • 4:12 PM'
-  },
-  {
-    id: 3,
-    type: 'REFUND',
-    description: 'Refund: Out of paper cancellation',
-    amount: 150,
-    status: 'REFUNDED',
-    date: 'Oct 10, 2026 • 2:15 PM'
-  }
-]
+import { formatDate, formatNaira } from '../lib/printJobs'
+import { getWallet, listTransactions, nairaInputToKobo, startTopup } from '../lib/wallet'
 
 const FILTERS = ['All', 'Credit', 'Debit', 'Refund']
+
+// How each kind of ledger entry is shown.
+const ENTRY = {
+  TOPUP: { kind: 'CREDIT', status: 'SUCCESS' },
+  JOB_PAYMENT: { kind: 'DEBIT', status: 'SUCCESS' },
+  REFUND: { kind: 'REFUND', status: 'REFUNDED' },
+}
 
 export default function WalletPage() {
   const { user } = useAuth()
   const [activeFilter, setActiveFilter] = useState('All')
   const [topUpAmount, setTopUpAmount] = useState('2000')
+  const [wallet, setWallet] = useState(null) // { wallet, limits, paymentsEnabled }
+  const [transactions, setTransactions] = useState([])
+  const [nextCursor, setNextCursor] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [topUpError, setTopUpError] = useState('')
+  const [startingTopUp, setStartingTopUp] = useState(false)
 
-  const filteredTransactions = TRANSACTIONS.filter(transaction => {
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([getWallet(), listTransactions()])
+      .then(([walletData, page]) => {
+        if (cancelled) return
+        setWallet(walletData)
+        setTransactions(page.transactions)
+        setNextCursor(page.nextCursor)
+      })
+      .catch((err) => !cancelled && setError(err.message))
+      .finally(() => !cancelled && setLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const loadMore = async () => {
+    setLoadingMore(true)
+    try {
+      const page = await listTransactions({ cursor: nextCursor })
+      setTransactions((current) => [...current, ...page.transactions])
+      setNextCursor(page.nextCursor)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const filteredTransactions = transactions.filter((transaction) => {
     if (activeFilter === 'All') return true
-    return transaction.type === activeFilter.toUpperCase()
+    return ENTRY[transaction.type]?.kind === activeFilter.toUpperCase()
   })
+
+  const limits = wallet?.limits
+  const amountKobo = nairaInputToKobo(topUpAmount)
+  const amountProblem = !limits
+    ? ''
+    : Number.isNaN(amountKobo)
+      ? 'Enter an amount in naira, like 2000.'
+      : amountKobo < limits.minTopupKobo || amountKobo > limits.maxTopupKobo
+        ? `Top up between ${formatNaira(limits.minTopupKobo)} and ${formatNaira(limits.maxTopupKobo)}.`
+        : ''
 
   const getTransactionIcon = (type) => {
     switch (type) {
@@ -70,8 +99,21 @@ export default function WalletPage() {
     }
   }
 
-  const handleTopUp = () => {
-    console.log('Top up amount:', topUpAmount)
+  // Sends the student to Paystack. They come back to /wallet/topup-complete.
+  const handleTopUp = async (e) => {
+    e.preventDefault()
+    if (amountProblem) {
+      setTopUpError(amountProblem)
+      return
+    }
+    setTopUpError('')
+    setStartingTopUp(true)
+    try {
+      await startTopup(amountKobo, '/wallet')
+    } catch (err) {
+      setTopUpError(err.message)
+      setStartingTopUp(false)
+    }
   }
 
   return (
@@ -99,7 +141,9 @@ export default function WalletPage() {
               <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase mb-4">
                 AVAILABLE PRINTING CREDIT
               </p>
-              <p className="text-4xl font-bold mb-8 tracking-tight">₦1,250.00</p>
+              <p className="text-4xl font-bold mb-8 tracking-tight">
+                {wallet ? formatNaira(wallet.wallet.balanceKobo).replace('N', '₦') : '—'}
+              </p>
               
               <div className="flex items-center gap-4">
                 <span className="text-xs text-gray-400">Account Owner</span>
@@ -108,27 +152,40 @@ export default function WalletPage() {
             </div>
 
             {/* Fast Top Up Card */}
-            <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <form onSubmit={handleTopUp} noValidate className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
               <h2 className="text-sm font-bold text-gray-900 mb-4">Fast Top Up via Paystack</h2>
               <div className="flex items-center gap-3">
-                <div className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 flex items-center">
-                  <span className="text-gray-500 font-medium mr-1 text-sm">N</span>
+                <label className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 flex items-center focus-within:ring-2 focus-within:ring-teal-500">
+                  <span className="text-gray-500 font-medium mr-1 text-sm">₦</span>
+                  <span className="sr-only">Amount in naira</span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     value={topUpAmount}
-                    onChange={(e) => setTopUpAmount(e.target.value)}
+                    onChange={(e) => {
+                      setTopUpAmount(e.target.value)
+                      setTopUpError('')
+                    }}
                     className="w-full bg-transparent text-gray-900 font-semibold text-sm focus:outline-none"
                     placeholder="0"
+                    aria-invalid={Boolean(topUpError)}
                   />
-                </div>
-                <button 
-                  onClick={handleTopUp}
-                  className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
+                </label>
+                <button
+                  type="submit"
+                  disabled={startingTopUp || !wallet?.paymentsEnabled}
+                  className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
                 >
-                  Top Up
+                  {startingTopUp ? 'Opening…' : 'Top Up'}
                 </button>
               </div>
-            </div>
+              <FieldError>{topUpError}</FieldError>
+              <p className="mt-3 text-[11px] text-gray-400 leading-relaxed">
+                {wallet && !wallet.paymentsEnabled
+                  ? "Topping up isn't available right now."
+                  : "You'll pay securely on Paystack by card, bank transfer or USSD. Wallet credit can only be spent on printing."}
+              </p>
+            </form>
 
           </div>
 
@@ -158,43 +215,73 @@ export default function WalletPage() {
                 </div>
               </div>
 
+              {error && (
+                <div className="mb-4">
+                  <FormMessage>{error}</FormMessage>
+                </div>
+              )}
+
               {/* Transactions List */}
               <div className="space-y-3">
-                {filteredTransactions.length === 0 ? (
+                {loading ? (
                   <div className="bg-gray-50 rounded-xl p-8 text-center border border-gray-100">
-                    <p className="text-gray-500 text-sm">No transactions found.</p>
+                    <p className="text-gray-500 text-sm">Loading transactions…</p>
+                  </div>
+                ) : filteredTransactions.length === 0 ? (
+                  <div className="bg-gray-50 rounded-xl p-8 text-center border border-gray-100">
+                    <p className="text-gray-500 text-sm">
+                      {transactions.length === 0 ? 'No transactions yet. Top up to start printing.' : 'No transactions found.'}
+                    </p>
                   </div>
                 ) : (
                   filteredTransactions.map((transaction) => (
                     <div
                       key={transaction.id}
-                      className="flex items-center justify-between p-4 bg-gray-50/50 rounded-xl border border-gray-100"
+                      className="flex items-center justify-between gap-4 p-4 bg-gray-50/50 rounded-xl border border-gray-100"
                     >
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-4 min-w-0">
                         {/* Icon Wrapper */}
-                        <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border border-gray-100 shadow-sm">
-                          {getTransactionIcon(transaction.type)}
+                        <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border border-gray-100 shadow-sm flex-shrink-0">
+                          {getTransactionIcon(ENTRY[transaction.type]?.kind)}
                         </div>
-                        <div>
-                          <p className="font-semibold text-gray-900 text-sm">{transaction.description}</p>
-                          <p className="text-gray-400 text-xs mt-0.5">{transaction.date}</p>
+                        <div className="min-w-0">
+                          {transaction.jobId ? (
+                            <Link to={`/print-job-details/${transaction.jobId}`} className="font-semibold text-gray-900 text-sm hover:text-teal-700 truncate block">
+                              {transaction.description}
+                            </Link>
+                          ) : (
+                            <p className="font-semibold text-gray-900 text-sm truncate">{transaction.description}</p>
+                          )}
+                          <p className="text-gray-400 text-xs mt-0.5">{formatDate(transaction.createdAt, true)}</p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-4 flex-shrink-0">
                         <span className={`font-bold text-sm ${
-                          transaction.amount > 0 ? 'text-teal-600' : 'text-red-500'
+                          transaction.amountKobo > 0 ? 'text-teal-600' : 'text-red-500'
                         }`}>
-                          {transaction.amount > 0 ? '+' : '-'}₦{Math.abs(transaction.amount).toLocaleString()}.00
+                          {transaction.amountKobo > 0 ? '+' : '-'}{formatNaira(Math.abs(transaction.amountKobo)).replace('N', '₦')}
                         </span>
-                        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(transaction.status)}`}>
-                          {transaction.status}
+                        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full tracking-wide ${getStatusColor(ENTRY[transaction.type]?.status)}`}>
+                          {ENTRY[transaction.type]?.status}
                         </span>
                       </div>
                     </div>
                   ))
                 )}
               </div>
+
+              {nextCursor && !loading && (
+                <div className="flex justify-center mt-6">
+                  <button
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                    className="border border-teal-500 text-teal-600 font-semibold text-xs px-5 py-2 rounded-lg hover:bg-teal-50 disabled:opacity-60 transition-colors bg-white"
+                  >
+                    {loadingMore ? 'Loading…' : 'Load older transactions'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

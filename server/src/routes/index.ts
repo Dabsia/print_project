@@ -2,6 +2,7 @@ import type { Router } from 'express';
 import type { Config } from '../config/env.js';
 import type { FileStore } from '../lib/fileStore.js';
 import type { Logger } from '../lib/logger.js';
+import type { PaystackClient } from '../lib/paystack.js';
 import type { Mailer } from '../lib/mailer.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { AccessTokens } from '../lib/tokens.js';
@@ -13,6 +14,9 @@ import { documentsRouter } from '../modules/documents/documentsRoutes.js';
 import { PrintJobService } from '../modules/printJobs/printJobService.js';
 import { printJobsRouter } from '../modules/printJobs/printJobsRoutes.js';
 import { usersRouter } from '../modules/users/usersRoutes.js';
+import { nairaToKobo } from '../modules/wallet/money.js';
+import { walletRouter, webhooksRouter } from '../modules/wallet/walletRoutes.js';
+import { WalletService } from '../modules/wallet/walletService.js';
 
 export interface FeatureDeps {
   config: Config;
@@ -20,6 +24,8 @@ export interface FeatureDeps {
   prisma: PrismaClient;
   mailer: Mailer;
   store: FileStore;
+  /** Null when no Paystack key is configured (top-ups switched off). */
+  paystack: PaystackClient | null;
   rateLimitStore?: RateLimitStoreFactory;
 }
 
@@ -51,6 +57,17 @@ export function buildFeatures(deps: FeatureDeps) {
     maxUnpaidJobs: config.MAX_UNPAID_JOBS,
   });
 
+  const wallet = new WalletService({
+    prisma,
+    logger: deps.logger,
+    paystack: deps.paystack,
+    paystackSecretKey: config.PAYSTACK_SECRET_KEY ?? null,
+    appUrl: config.APP_URL,
+    minTopupKobo: nairaToKobo(config.WALLET_MIN_TOPUP_NAIRA),
+    maxTopupKobo: nairaToKobo(config.WALLET_MAX_TOPUP_NAIRA),
+    maxBalanceKobo: nairaToKobo(config.WALLET_MAX_BALANCE_NAIRA),
+  });
+
   const routes: { path: string; router: Router }[] = [
     {
       path: '/auth',
@@ -73,8 +90,18 @@ export function buildFeatures(deps: FeatureDeps) {
         ...(deps.rateLimitStore ? { rateLimitStore: deps.rateLimitStore } : {}),
       }),
     },
-    { path: '/print-jobs', router: printJobsRouter({ prisma, tokens, jobs }) },
+    { path: '/print-jobs', router: printJobsRouter({ prisma, tokens, jobs, wallet }) },
+    {
+      path: '/wallet',
+      router: walletRouter({
+        prisma,
+        tokens,
+        wallet,
+        ...(deps.rateLimitStore ? { rateLimitStore: deps.rateLimitStore } : {}),
+      }),
+    },
+    { path: '/webhooks', router: webhooksRouter({ wallet }) },
   ];
 
-  return { routes, auth, tokens, documents, jobs };
+  return { routes, auth, tokens, documents, jobs, wallet };
 }

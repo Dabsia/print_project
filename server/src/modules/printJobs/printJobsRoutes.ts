@@ -5,6 +5,7 @@ import type { AccessTokens } from '../../lib/tokens.js';
 import { authOf, requireAuth } from '../../middleware/requireAuth.js';
 import { validate } from '../../middleware/validate.js';
 import { CURRENCY, PRICE_PER_PAGE_KOBO } from './pricing.js';
+import type { WalletService } from '../wallet/walletService.js';
 import { jobBody, toJobView, type JobInput, type PrintJobService } from './printJobService.js';
 
 const listQuery = z.strictObject({
@@ -12,8 +13,13 @@ const listQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-export function printJobsRouter(deps: { prisma: PrismaClient; tokens: AccessTokens; jobs: PrintJobService }): Router {
-  const { jobs } = deps;
+export function printJobsRouter(deps: {
+  prisma: PrismaClient;
+  tokens: AccessTokens;
+  jobs: PrintJobService;
+  wallet: WalletService;
+}): Router {
+  const { jobs, wallet } = deps;
   const router = Router();
   router.use(requireAuth(deps.tokens, deps.prisma));
 
@@ -46,6 +52,13 @@ export function printJobsRouter(deps: { prisma: PrismaClient; tokens: AccessToke
 
   router.get('/:id', async (req, res) => {
     res.json({ job: toJobView(await jobs.get(authOf(res).userId, req.params.id)) });
+  });
+
+  /** Pays from the wallet. Paying for a job that's already paid returns it unchanged. */
+  router.post('/:id/pay', async (req, res) => {
+    const userId = authOf(res).userId;
+    const job = await wallet.payForJob(userId, req.params.id);
+    res.json({ job: toJobView(job), wallet: { balanceKobo: await wallet.balance(userId), currency: 'NGN' } });
   });
 
   router.post('/:id/cancel', async (req, res) => {

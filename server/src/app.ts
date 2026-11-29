@@ -10,6 +10,13 @@ import { healthRouter, type ReadinessCheck } from './routes/health.js';
 
 export const JSON_BODY_LIMIT = '100kb';
 
+declare module 'node:http' {
+  interface IncomingMessage {
+    /** The exact bytes of a webhook body, for checking its signature. */
+    rawBody?: Buffer;
+  }
+}
+
 export interface AppDeps {
   config: Config;
   logger: Logger;
@@ -52,7 +59,16 @@ export function createApp(deps: AppDeps): express.Express {
     }),
   );
 
-  app.use(express.json({ limit: JSON_BODY_LIMIT, strict: true }));
+  app.use(
+    express.json({
+      limit: JSON_BODY_LIMIT,
+      strict: true,
+      // Webhook signatures are over the exact bytes sent, so keep them for those routes.
+      verify(req, _res, buf) {
+        if (req.url?.startsWith('/api/v1/webhooks/')) req.rawBody = Buffer.from(buf);
+      },
+    }),
+  );
 
   for (const { path, router } of deps.routes ?? []) {
     app.use(`/api/v1${path}`, router);

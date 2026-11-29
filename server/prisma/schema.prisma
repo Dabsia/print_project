@@ -1,4 +1,4 @@
-// Models are added phase by phase (users in Phase 2, documents in Phase 3, print jobs in Phase 4, ...).
+// Models are added phase by phase (users in Phase 2, documents in Phase 3, print jobs in Phase 4, wallet in Phase 5, ...).
 
 generator client {
   provider             = "prisma-client"
@@ -38,6 +38,9 @@ model User {
   passwordResetTokens PasswordResetToken[]
   documents           Document[]
   printJobs           PrintJob[]
+  wallet              Wallet?
+  ledgerEntries       LedgerEntry[]
+  payments            Payment[]
 }
 
 /// One signed-in device or browser. Revoking it signs that device out.
@@ -170,8 +173,12 @@ model PrintJob {
   /// An unpaid job expires at this time (or when one of its documents does).
   expiresAt      DateTime
   cancelledAt    DateTime?
+  paidAt         DateTime?
+  /// Shown to the student once paid; entered at a printer to collect (Phase 6).
+  collectionCode String?        @unique
 
-  items PrintJobItem[]
+  items         PrintJobItem[]
+  ledgerEntries LedgerEntry[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -198,4 +205,74 @@ model PrintJobItem {
 
   @@unique([jobId, position])
   @@index([documentId])
+}
+
+/// A student's print credit. The balance is a running total of their ledger
+/// entries, kept here so it can be checked and changed in one atomic update.
+/// Wallet money is print credit only: it can't be withdrawn as cash.
+model Wallet {
+  userId       String   @id @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Kobo. A database rule stops it going below zero.
+  balanceKobo  Int      @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+enum LedgerEntryType {
+  TOPUP
+  JOB_PAYMENT
+  REFUND
+}
+
+/// Every naira in or out of a wallet. Entries are only ever added, never
+/// changed or deleted, so the balance can always be checked against them.
+model LedgerEntry {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  userId           String          @db.Uuid
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type             LedgerEntryType
+  /// Positive adds credit, negative spends it. Kobo.
+  amountKobo       Int
+  balanceAfterKobo Int
+  description      String
+  paymentId        String?         @unique @db.Uuid
+  payment          Payment?        @relation(fields: [paymentId], references: [id])
+  jobId            String?         @db.Uuid
+  job              PrintJob?       @relation(fields: [jobId], references: [id])
+  createdAt        DateTime        @default(now())
+
+  /// A job can be paid for once and refunded once.
+  @@unique([jobId, type])
+  @@index([userId, createdAt])
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  ABANDONED
+}
+
+/// A wallet top-up through Paystack. Credit is only added once Paystack itself
+/// confirms the payment, never because the browser says it worked.
+model Payment {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  userId      String        @db.Uuid
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Our reference, sent to Paystack and used to look the payment up.
+  reference   String        @unique
+  amountKobo  Int
+  currency    String        @default("NGN")
+  status      PaymentStatus @default(PENDING)
+  /// Where to send the student after paying (an app path we checked).
+  returnTo    String?
+  channel     String?
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  ledgerEntry LedgerEntry?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

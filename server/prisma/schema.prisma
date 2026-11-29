@@ -1,0 +1,201 @@
+// Models are added phase by phase (users in Phase 2, documents in Phase 3, print jobs in Phase 4, ...).
+
+generator client {
+  provider             = "prisma-client"
+  output               = "../src/generated/prisma"
+  moduleFormat         = "esm"
+  importFileExtension  = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+model User {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  /// Always stored lowercased and trimmed, so lookups are case-insensitive.
+  email              String    @unique
+  /// Argon2id hash. The plain password is never stored or logged.
+  passwordHash       String
+  firstName          String
+  lastName           String
+  /// E.164 format, e.g. +2348123456789.
+  phone              String
+  role               Role      @default(STUDENT)
+  defaultDoubleSided Boolean   @default(false)
+  bwEconomyMode      Boolean   @default(true)
+  termsAcceptedAt    DateTime
+  passwordChangedAt  DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  documents           Document[]
+  printJobs           PrintJob[]
+}
+
+/// One signed-in device or browser. Revoking it signs that device out.
+model Session {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  /// Absolute limit: the user must sign in again after this, however active.
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+}
+
+/// Refresh tokens rotate on every use. Each one works once; presenting a used
+/// one again means it was stolen, so the whole session is revoked.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sessionId String    @db.Uuid
+  session   Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token. The token itself only ever lives in the cookie.
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+
+  @@index([sessionId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token. The token itself only goes out in the email.
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId])
+}
+
+/// A file a student uploaded to print. The bytes live in file storage (S3/R2,
+/// or a local folder in development); this row holds what we checked on upload.
+/// Rows are hidden once deleted or expired, and a cleanup job then removes the
+/// stored file and the row.
+model Document {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The file name the student gave it, cleaned up. Shown back to them only.
+  name        String
+  /// Worked out from the file's contents on upload, not from what the browser said.
+  contentType String
+  sizeBytes   Int
+  /// Counted on the server. Prices are based on this, never on the browser's count.
+  pageCount   Int
+  /// SHA-256 of the file, so a printer can check it got the exact file.
+  sha256      String
+  /// Where the bytes are in file storage. Never contains the user's file name.
+  storageKey  String    @unique
+  createdAt   DateTime  @default(now())
+  /// Uploaded files are personal, so they are kept only for a limited time.
+  expiresAt   DateTime
+  deletedAt   DateTime?
+
+  printJobItems PrintJobItem[]
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@index([deletedAt])
+}
+
+enum PrintJobStatus {
+  /// Created and priced; waiting for the student to pay (Phase 5).
+  AWAITING_PAYMENT
+  /// Paid; waiting for a printer to pick it up.
+  QUEUED
+  PRINTING
+  PRINTED
+  FAILED
+  CANCELLED
+  /// Not paid in time.
+  EXPIRED
+}
+
+enum ColorMode {
+  BW
+  COLOR
+}
+
+enum PaperSize {
+  A4
+  A3
+  LETTER
+}
+
+/// One print order: one or more documents printed with the same settings.
+/// The price is worked out on the server when the job is created and never
+/// changes after that, even if prices change later.
+model PrintJob {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  userId         String         @db.Uuid
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         PrintJobStatus @default(AWAITING_PAYMENT)
+  colorMode      ColorMode
+  paperSize      PaperSize
+  copies         Int
+  doubleSided    Boolean
+  /// Page sides printed for one copy of every document.
+  pagesPerCopy   Int
+  /// pagesPerCopy x copies: what the student is charged for.
+  totalPages     Int
+  /// Sheets of paper used, after double-sided printing.
+  sheets         Int
+  /// Prices in kobo (N1 = 100 kobo), so there's never any rounding.
+  unitPriceKobo  Int
+  totalKobo      Int
+  currency       String         @default("NGN")
+  /// Sent by the browser so a double-click or a retry can't create two jobs.
+  idempotencyKey String?
+  /// SHA-256 of the request, so the same key can't be reused for a different job.
+  requestHash    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  /// An unpaid job expires at this time (or when one of its documents does).
+  expiresAt      DateTime
+  cancelledAt    DateTime?
+
+  items PrintJobItem[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+}
+
+/// A document in a print job. The document's details are copied in, so the
+/// job history still makes sense after the file itself has been deleted.
+model PrintJobItem {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  jobId             String    @db.Uuid
+  job               PrintJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  documentId        String?   @db.Uuid
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  position          Int
+  documentName      String
+  contentType       String
+  sizeBytes         Int
+  documentPageCount Int
+  /// The pages to print, tidied up (e.g. "1-5, 8"). Null means all pages.
+  pageRange         String?
+  /// How many pages that range covers, for one copy.
+  pagesSelected     Int
+
+  @@unique([jobId, position])
+  @@index([documentId])
+}

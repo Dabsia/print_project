@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+src/generated
+# Uploaded files in development (STORAGE_LOCAL_DIR)
+storage

@@ -42,9 +42,9 @@ function jobNotFound(): AppError {
   return new AppError(404, 'JOB_NOT_FOUND', 'This print job could not be found.');
 }
 
-/** A 7-digit code, as shown on the job page and typed in at a printer. */
+/** A 6-digit code, as shown on the job page and typed in at a printer. */
 function newCollectionCode(): string {
-  return String(randomInt(1_000_000, 10_000_000));
+  return String(randomInt(100_000, 1_000_000));
 }
 
 /**

@@ -76,7 +76,7 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 | `GET /wallet/transactions?limit=&cursor=` | bearer | `{transactions, nextCursor}`: the ledger, newest first |
 | `POST /wallet/topups` | bearer | `{amountKobo, returnTo?}` → 201 `{payment, authorizationUrl}`. Send the browser to `authorizationUrl` (Paystack checkout) |
 | `POST /wallet/topups/:reference/verify` | bearer | Checks with Paystack and credits if paid → `{payment, wallet}`. Called by `/wallet/topup-complete` |
-| `POST /print-jobs/:id/pay` | bearer | Pays from the wallet → `{job, wallet}` with the job `QUEUED` and a 7-digit `collectionCode`. 402 `INSUFFICIENT_FUNDS` with `details.shortfallKobo` |
+| `POST /print-jobs/:id/pay` | bearer | Pays from the wallet → `{job, wallet}` with the job `QUEUED` and a 6-digit `collectionCode`. 402 `INSUFFICIENT_FUNDS` with `details.shortfallKobo` |
 | `POST /webhooks/paystack` | signature | Paystack's `charge.success` webhook |
 
 ### Printers (Phase 6)
@@ -90,7 +90,7 @@ Three kinds of caller: the student's phone (bearer), the printer's touchscreen a
 | `GET /printers/session` | bearer | `{connected, printer, sent}`: which printer you're signed in at and how your printing is going |
 | `POST /printers/disconnect` | bearer | Signs you out of the printer screen → 204 |
 | `GET /terminal/screen` | printer | What the screen shows: printer status, a fresh QR link (`APP_URL/connect#t=…`) or the signed-in student's first name and jobs |
-| `POST /terminal/sign-in` | printer | `{code}` (the 7-digit collection code) → signs in with only that job. 404 `CODE_NOT_FOUND` with `details.attemptsLeft`, 429 `KEYPAD_LOCKED` |
+| `POST /terminal/sign-in` | printer | `{code}` (the 6-digit collection code) → signs in with only that job. 404 `CODE_NOT_FOUND` with `details.attemptsLeft`, 429 `KEYPAD_LOCKED` |
 | `POST /terminal/touch` | printer | Someone tapped the screen: keeps the session open |
 | `POST /terminal/print` | printer | `{jobIds}` → sends them to this printer. 503 `PRINTER_OFFLINE`, 422 `PRINTER_CANNOT_PRINT` (colour on a mono printer…) |
 | `POST /terminal/sign-out` | printer | → 204 |

@@ -86,7 +86,7 @@ export default function ConnectPage() {
           <ScanLine className="w-5 h-5" /> Scan again
         </button>
         <p className="text-xs text-gray-500 text-center">
-          Or type your 7-digit collection code on the printer screen.
+          Or type your 6-digit collection code on the printer screen.
         </p>
       </Card>
     )

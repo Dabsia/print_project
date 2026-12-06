@@ -327,7 +327,7 @@ describe('paying for print jobs', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.wallet.balanceKobo).toBe(30_000);
-    expect(res.body.job).toMatchObject({ status: 'QUEUED', collectionCode: expect.stringMatching(/^\d{7}$/) });
+    expect(res.body.job).toMatchObject({ status: 'QUEUED', collectionCode: expect.stringMatching(/^\d{6}$/) });
     expect(res.body.job.paidAt).not.toBeNull();
     const entry = await prisma.ledgerEntry.findFirstOrThrow({ where: { jobId: job.id } });
     expect(entry).toMatchObject({ type: 'JOB_PAYMENT', amountKobo: -20_000, balanceAfterKobo: 30_000 });

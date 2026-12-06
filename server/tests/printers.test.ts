@@ -184,7 +184,7 @@ describe('signing in at the printer with a collection code', () => {
     const { key } = await addPrinter();
     const { token } = await student(app);
     const job = await paidJob(app, token);
-    const wrong = job.collectionCode === '1234567' ? '7654321' : '1234567';
+    const wrong = job.collectionCode === '123456' ? '654321' : '123456';
 
     for (let i = 1; i < MAX_CODE_FAILURES; i++) {
       const res = await asPrinter(app, key, 'post', '/terminal/sign-in').send({ code: wrong });

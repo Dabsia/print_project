@@ -3,7 +3,7 @@
 The Raspberry Pi sits on the printer with its 7" touchscreen. It does two jobs:
 
 1. **The screen.** It shows the printer screen page (`/terminal`) full-screen: the
-   QR code that changes every 30 seconds, the keypad for the 7-digit code, and
+   QR code that changes every 30 seconds, the keypad for the 6-digit code, and
    after sign-in the student's jobs and the **Print** button.
 2. **The agent** (this folder). A small program that runs in the background. It
    asks the printer how it is (paper jam, no paper, low toner, off), tells the

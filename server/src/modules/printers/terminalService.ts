@@ -19,7 +19,7 @@ export const SESSION_IDLE_MS = 60_000;
 export const MAX_CODE_FAILURES = 5;
 export const CODE_LOCK_MS = 5 * 60_000;
 
-const CODE = /^\d{7}$/;
+const CODE = /^\d{6}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface TerminalServiceDeps {

@@ -21,7 +21,7 @@ import { loadPrinterKey, terminalApi } from '../../lib/terminal'
  */
 
 const POLL_MS = 2000
-const CODE_LENGTH = 7
+const CODE_LENGTH = 6
 const DONE_SCREEN_MS = 10_000
 const FINISHED = new Set(['PRINTED', 'FAILED', 'CANCELLED'])
 
@@ -272,7 +272,7 @@ function Keypad({ api, lockedUntil, onChange }) {
   return (
     <section className="flex flex-col items-center justify-center gap-3 p-6 [@media(max-height:560px)]:gap-1.5 [@media(max-height:560px)]:p-3">
       <h2 className="text-2xl font-bold [@media(max-height:560px)]:text-xl">Or type your code</h2>
-      <p className="text-gray-500 text-center [@media(max-height:560px)]:text-sm">The 7-digit code is on your paid job in the app.</p>
+      <p className="text-gray-500 text-center [@media(max-height:560px)]:text-sm">The 6-digit code is on your paid job in the app.</p>
       <div className="flex gap-1.5" aria-label={`Code entered: ${code.split('').join(' ') || 'none'}`}>
         {Array.from({ length: CODE_LENGTH }, (_, i) => (
           <div

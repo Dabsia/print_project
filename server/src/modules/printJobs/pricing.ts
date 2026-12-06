@@ -9,8 +9,8 @@ import type { ColorMode, PaperSize } from '../../generated/prisma/client.js';
  * existing jobs.
  */
 export const PRICE_PER_PAGE_KOBO: Record<ColorMode, Record<PaperSize, number>> = {
-  BW: { A4: 50_00, LETTER: 50_00, A3: 100_00 },
-  COLOR: { A4: 100_00, LETTER: 100_00, A3: 200_00 },
+  BW: { A4: 200_00, LETTER: 200_00, A3: 400_00 },
+  COLOR: { A4: 300_00, LETTER: 300_00, A3: 600_00 },
 };
 
 export const CURRENCY = 'NGN';

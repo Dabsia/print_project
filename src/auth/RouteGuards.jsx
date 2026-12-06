@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import { returnPath } from './returnPath'
 
 function FullPageSpinner() {
   return (
@@ -10,21 +11,29 @@ function FullPageSpinner() {
   )
 }
 
-/** Pages that need a signed-in user. Others are sent to /login and brought back after. */
+/**
+ * Pages that need a signed-in user. Others are sent to /login and brought back
+ * after, with the #part kept (a scanned printer QR code carries its token there).
+ */
 export function RequireAuth() {
   const { status } = useAuth()
   const location = useLocation()
   if (status === 'loading') return <FullPageSpinner />
   if (status === 'signedOut') {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />
   }
   return <Outlet />
 }
 
-/** Login and signup: someone already signed in goes straight to the dashboard. */
+/**
+ * Login and signup: someone already signed in goes back where they came from.
+ * This also runs the moment a login succeeds, so it must use the same address
+ * the login page would.
+ */
 export function RedirectIfSignedIn() {
   const { status } = useAuth()
+  const location = useLocation()
   if (status === 'loading') return <FullPageSpinner />
-  if (status === 'signedIn') return <Navigate to="/dashboard" replace />
+  if (status === 'signedIn') return <Navigate to={returnPath(location)} replace />
   return <Outlet />
 }

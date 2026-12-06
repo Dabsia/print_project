@@ -27,8 +27,9 @@ Check it: `curl http://127.0.0.1:4000/health/ready` should return `{"status":"ok
 | `npm run db:migrate` | Create and apply a migration (development) |
 | `npm run db:deploy` | Apply migrations (production) |
 | `npm run audit` | Check production dependencies for known vulnerabilities |
+| `npm run printer -- add --code LAG-001 --name "…"` | Add a printer station and show its key once. Also `list`, `new-key CODE`, `disable CODE`, `enable CODE` (see `scripts/printer.ts`) |
 
-## API (accounts, documents, print jobs, wallet)
+## API (accounts, documents, print jobs, wallet, printers)
 
 All routes are under `/api/v1`. Errors always look like `{"error": {"code", "message", "requestId", "details?"}}`.
 
@@ -67,7 +68,7 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 | `GET /print-jobs/:id` | bearer | `{job}` |
 | `POST /print-jobs/:id/cancel` | bearer | Cancels an unpaid job → `{job}`; 409 `JOB_NOT_CANCELLABLE` otherwise |
 
-**Print jobs.** Money is always in kobo (N1 = 100 kobo). Prices per printed page side are in `src/modules/printJobs/pricing.ts` (B&W N50, colour N100; A3 double). Double-sided costs the same per side and only saves paper. Page ranges look like `1-5, 8, 11-13`; overlaps are charged once. A new job is `AWAITING_PAYMENT` and expires after `UNPAID_JOB_TTL_HOURS` (24), or sooner if a document expires first. A document can't be deleted while an unfinished job uses it (409 `DOCUMENT_IN_USE`), and a paid job's documents are kept until it's printed.
+**Print jobs.** Money is always in kobo (N1 = 100 kobo). Prices per printed page side are in `src/modules/printJobs/pricing.ts` (B&W N200, colour N300; A3 double). Double-sided costs the same per side and only saves paper. Page ranges look like `1-5, 8, 11-13`; overlaps are charged once. A new job is `AWAITING_PAYMENT` and expires after `UNPAID_JOB_TTL_HOURS` (24), or sooner if a document expires first. A document can't be deleted while an unfinished job uses it (409 `DOCUMENT_IN_USE`), and a paid job's documents are kept until it's printed.
 
 | Route | Auth | What it does |
 |---|---|---|
@@ -77,6 +78,30 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 | `POST /wallet/topups/:reference/verify` | bearer | Checks with Paystack and credits if paid → `{payment, wallet}`. Called by `/wallet/topup-complete` |
 | `POST /print-jobs/:id/pay` | bearer | Pays from the wallet → `{job, wallet}` with the job `QUEUED` and a 7-digit `collectionCode`. 402 `INSUFFICIENT_FUNDS` with `details.shortfallKobo` |
 | `POST /webhooks/paystack` | signature | Paystack's `charge.success` webhook |
+
+### Printers (Phase 6)
+
+Three kinds of caller: the student's phone (bearer), the printer's touchscreen and the Pi agent (both send `Authorization: Printer ysp_prn_…`, the key from `npm run printer -- add`).
+
+| Route | Auth | What it does |
+|---|---|---|
+| `GET /printers` | bearer | `{printers}`: each with `online`, `ready`, `problems` (like "Paper jam") and what it can print |
+| `POST /printers/connect` | bearer | `{token}` from the QR code on a printer screen → `{printer}`. 410 `QR_EXPIRED` (old or already used), 409 `PRINTER_BUSY` |
+| `GET /printers/session` | bearer | `{connected, printer, sent}`: which printer you're signed in at and how your printing is going |
+| `POST /printers/disconnect` | bearer | Signs you out of the printer screen → 204 |
+| `GET /terminal/screen` | printer | What the screen shows: printer status, a fresh QR link (`APP_URL/connect#t=…`) or the signed-in student's first name and jobs |
+| `POST /terminal/sign-in` | printer | `{code}` (the 7-digit collection code) → signs in with only that job. 404 `CODE_NOT_FOUND` with `details.attemptsLeft`, 429 `KEYPAD_LOCKED` |
+| `POST /terminal/touch` | printer | Someone tapped the screen: keeps the session open |
+| `POST /terminal/print` | printer | `{jobIds}` → sends them to this printer. 503 `PRINTER_OFFLINE`, 422 `PRINTER_CANNOT_PRINT` (colour on a mono printer…) |
+| `POST /terminal/sign-out` | printer | → 204 |
+| `POST /agent/heartbeat` | printer | `{state: idle\|processing\|stopped, reasons: [IPP printer-state-reasons]}` → 204. Every ~10s |
+| `POST /agent/recover` | printer | At agent start: fails and refunds jobs it was printing → `{failed}` |
+| `POST /agent/jobs/claim` | printer | The next released job → `{job}`, or 204 |
+| `GET /agent/jobs/:id/items/:position/file` | printer | The file to print (check it against the job's `sha256`) |
+| `POST /agent/jobs/:id/done` | printer | Printed → 204. The collection code stops working |
+| `POST /agent/jobs/:id/fail` | printer | `{reason}` → 204. The student is refunded (once) |
+
+**How a print happens.** The student pays (job `QUEUED`). At the printer they scan the QR code with the phone (signs in with all their waiting jobs) or type the collection code on the keypad (only that job). The jobs appear on the printer screen; tapping Print releases them to that printer. The Pi agent (`agent/`) claims them, prints through CUPS, and reports done or failed. The screen signs out after 60 seconds without a tap, and after printing. The Pi setup is in `agent/README.md`.
 
 **Wallet and Paystack.** Credit is only added once Paystack confirms a payment: by the student returning to `/wallet/topup-complete` (the server asks Paystack), by Paystack's signed webhook, or by a timer that re-checks unconfirmed payments every 15 minutes. All three are safe to run together; a payment is credited once. Every change to a balance is written with a ledger entry in one transaction, the database refuses negative balances, and a job can be paid once and refunded once. Cancelling a paid job before it prints refunds it to the wallet. Wallet money is print credit only; it can't be withdrawn. Limits: `WALLET_MIN_TOPUP_NAIRA` (100), `WALLET_MAX_TOPUP_NAIRA` (50,000), `WALLET_MAX_BALANCE_NAIRA` (100,000).
 
@@ -109,6 +134,11 @@ Passwords need 8+ characters, an uppercase letter and a number (the reset screen
 - **Prices come from the server.** A job's price is worked out from the server's page counts and price table, and locked when the job is created. Prices and page counts sent by the browser are rejected.
 - **Money is only credited when Paystack confirms it**, never because the browser says so. Webhooks are accepted only with a valid Paystack signature. Amounts are checked against what we asked for. Balances can't go below zero (a database rule), and every change has a matching ledger entry.
 - **Documents expire.** They're personal, so they're deleted after the retention period, and deleting one removes the stored file too (retried until it succeeds).
+- **Printers have their own keys**, stored only as SHA-256 hashes, and only work on printer routes. A disabled printer is cut off at once. The screen takes its key from the address after `#` and keeps it in the browser, so it never reaches a server log.
+- **QR codes last 45 seconds and work once** (a used code is refused), and a printer screen serves one student at a time. The screen shows only a first name and file names.
+- **The keypad locks for 5 minutes after 5 wrong codes**, on top of a per-printer rate limit that fails closed.
+- **A job can only be sent to a printer from that printer's screen**, by a signed-in student, and only if the printer is online and can print its settings. An agent can only see and report jobs sent to its own printer.
+- **A job that fails is refunded once**, including jobs cut off when the agent restarts.
 - **Exact dependency versions** (`--save-exact`), and audit after adding any.
 
 Every rule has a test in `tests/` that tries to break it. Add one whenever you add a rule.

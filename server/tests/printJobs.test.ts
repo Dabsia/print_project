@@ -42,8 +42,8 @@ describe('quotes', () => {
       pagesPerCopy: 9,
       totalPages: 18,
       sheets: 18,
-      unitPriceKobo: 5000,
-      totalKobo: 90_000,
+      unitPriceKobo: 20_000,
+      totalKobo: 360_000,
       currency: 'NGN',
       items: [
         { documentId: notes.id, pageRange: '1-3, 7', pagesSelected: 4 },
@@ -120,7 +120,7 @@ describe('quotes', () => {
     const res = await get(app, token, '/pricing');
     expect(res.body).toEqual({
       currency: 'NGN',
-      pricePerPageKobo: { BW: { A4: 5000, LETTER: 5000, A3: 10_000 }, COLOR: { A4: 10_000, LETTER: 10_000, A3: 20_000 } },
+      pricePerPageKobo: { BW: { A4: 20_000, LETTER: 20_000, A3: 40_000 }, COLOR: { A4: 30_000, LETTER: 30_000, A3: 60_000 } },
     });
   });
 });
@@ -149,8 +149,8 @@ describe('creating jobs', () => {
       pagesPerCopy: 5,
       totalPages: 10,
       sheets: 6,
-      unitPriceKobo: 10_000,
-      totalKobo: 100_000,
+      unitPriceKobo: 30_000,
+      totalKobo: 300_000,
       currency: 'NGN',
       cancelledAt: null,
       items: [

@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, HelpCircle, Image as ImageIcon } from 'lucide-react'
+import { ArrowRight, FileText, HelpCircle, Image as ImageIcon, ScanLine } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import Button from '../components/Button'
 import Header from '../components/Header/Header'
@@ -38,9 +38,10 @@ export default function DashboardPage() {
         </div>
 
         {/* Upload Document Card */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 sm:mb-8">
         <Link
           to="/upload-doc"
-          className="bg-white rounded-xl p-4 sm:p-6 mb-6 sm:mb-8 flex items-center justify-between gap-3 shadow-sm border border-gray-100 hover:border-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 transition-colors"
+          className="bg-white rounded-xl p-4 sm:p-6 flex items-center justify-between gap-3 shadow-sm border border-gray-100 hover:border-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 transition-colors"
         >
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <div className="w-11 h-11 sm:w-12 sm:h-12 bg-teal-50 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -55,6 +56,26 @@ export default function DashboardPage() {
             <ArrowRight className="w-4 h-4 text-white" />
           </div>
         </Link>
+
+        {/* At the printer: scan its screen to connect */}
+        <Link
+          to="/scan"
+          className="bg-white rounded-xl p-4 sm:p-6 flex items-center justify-between gap-3 shadow-sm border border-gray-100 hover:border-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 transition-colors"
+        >
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 bg-teal-50 rounded-lg flex items-center justify-center flex-shrink-0">
+              <ScanLine className="w-6 h-6 text-teal-600" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-semibold text-gray-900">Scan Printer Screen</h2>
+              <p className="text-gray-500 text-sm">At the printer? Scan its QR code to print</p>
+            </div>
+          </div>
+          <div className="w-8 h-8 rounded-full bg-teal-500 flex items-center justify-center flex-shrink-0">
+            <ArrowRight className="w-4 h-4 text-white" />
+          </div>
+        </Link>
+        </div>
 
         {/* Main Grid Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">

@@ -6,6 +6,7 @@ import PasswordInput from '../../components/auth/PasswordInput'
 import FormMessage from '../../components/auth/FormMessage'
 import Button from '../../components/Button'
 import { useAuth } from '../../auth/AuthContext'
+import { returnPath } from '../../auth/returnPath'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -16,10 +17,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  // Only follow redirects back into this app, never to another site.
-  const from = typeof location.state?.from === 'string' && location.state.from.startsWith('/') && !location.state.from.startsWith('//')
-    ? location.state.from
-    : '/dashboard'
+  const from = returnPath(location)
   const notice = location.state?.notice
 
   const handleSubmit = async (e) => {

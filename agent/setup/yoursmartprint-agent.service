@@ -1,0 +1,23 @@
+[Unit]
+Description=YourSmartPrint print agent
+After=network-online.target cups.service
+Wants=network-online.target cups.service
+
+[Service]
+# install.sh replaces __USER__ with the Pi's desktop user.
+User=__USER__
+Environment=YSP_AGENT_CONFIG=/etc/yoursmartprint/agent.json
+ExecStart=/usr/bin/env node /opt/yoursmartprint-agent/src/agent.js
+Restart=always
+RestartSec=5
+
+# Keep the agent boxed in: it only needs to read its settings, talk to the
+# network and CUPS, and write its temporary files.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/tmp/yoursmartprint
+
+[Install]
+WantedBy=multi-user.target

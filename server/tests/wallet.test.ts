@@ -97,7 +97,7 @@ function chargeSuccess(reference: string, amountKobo: number) {
   };
 }
 
-async function unpaidJob(ctx: Awaited<ReturnType<typeof setUp>>, pages = 4) {
+async function unpaidJob(ctx: Awaited<ReturnType<typeof setUp>>, pages = 1) {
   const doc = await uploadPdf(ctx.app, ctx.token, pages);
   const res = await call(ctx.app, ctx.token, 'post', '/print-jobs').send({
     colorMode: 'BW',
@@ -306,7 +306,7 @@ describe('payments nobody came back for', () => {
 describe('paying for print jobs', () => {
   it('refuses when the wallet is short, saying by how much', async () => {
     const ctx = await setUp();
-    const job = await unpaidJob(ctx, 4); // 4 pages x N50 = N200
+    const job = await unpaidJob(ctx); // 1 page x N200 = N200
     await fund(ctx, 15_000);
 
     const res = await call(ctx.app, ctx.token, 'post', `/print-jobs/${job.id}/pay`).send();
@@ -320,7 +320,7 @@ describe('paying for print jobs', () => {
 
   it('takes the money, queues the job and gives a collection code', async () => {
     const ctx = await setUp();
-    const job = await unpaidJob(ctx, 4);
+    const job = await unpaidJob(ctx);
     await fund(ctx, 50_000);
 
     const res = await call(ctx.app, ctx.token, 'post', `/print-jobs/${job.id}/pay`).send();
@@ -335,7 +335,7 @@ describe('paying for print jobs', () => {
 
   it('charges once however many times Pay is pressed', async () => {
     const ctx = await setUp();
-    const job = await unpaidJob(ctx, 4);
+    const job = await unpaidJob(ctx);
     await fund(ctx, 100_000);
 
     const results = await Promise.all(
@@ -349,8 +349,8 @@ describe('paying for print jobs', () => {
 
   it("can't spend the same money on two jobs at once", async () => {
     const ctx = await setUp();
-    const first = await unpaidJob(ctx, 4);
-    const second = await unpaidJob(ctx, 4);
+    const first = await unpaidJob(ctx);
+    const second = await unpaidJob(ctx);
     await fund(ctx, 30_000); // enough for one N200 job, not two
 
     const results = await Promise.all([
@@ -378,7 +378,7 @@ describe('paying for print jobs', () => {
 
   it('refunds a paid job that is cancelled before printing, once', async () => {
     const ctx = await setUp();
-    const job = await unpaidJob(ctx, 4);
+    const job = await unpaidJob(ctx);
     await fund(ctx, 20_000);
     await call(ctx.app, ctx.token, 'post', `/print-jobs/${job.id}/pay`).send();
     expect(await balanceOf(ctx.app, ctx.token)).toBe(0);

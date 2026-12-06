@@ -48,6 +48,7 @@ export const jobInclude = {
     orderBy: { position: 'asc' },
     include: { document: { select: { deletedAt: true, expiresAt: true } } },
   },
+  printer: { select: { code: true, name: true } },
 } satisfies Prisma.PrintJobInclude;
 
 export type JobWithItems = Prisma.PrintJobGetPayload<{ include: typeof jobInclude }>;
@@ -314,6 +315,12 @@ export function toJobView(job: JobWithItems, now = new Date()) {
     paidAt: job.paidAt?.toISOString() ?? null,
     /** Only while the job is waiting to be collected. */
     collectionCode: job.status === 'QUEUED' || job.status === 'PRINTING' ? job.collectionCode : null,
+    /** The printer it was sent to from the printer's screen, once sent. */
+    printer: job.printer ? { code: job.printer.code, name: job.printer.name } : null,
+    releasedAt: job.releasedAt?.toISOString() ?? null,
+    printedAt: job.printedAt?.toISOString() ?? null,
+    failedAt: job.failedAt?.toISOString() ?? null,
+    failureReason: job.failureReason,
     items: job.items.map((item) => ({
       documentId: item.documentId,
       documentName: item.documentName,

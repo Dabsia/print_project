@@ -1,0 +1,7 @@
+{
+  "apiUrl": "https://api.yoursmartprint.com",
+  "appUrl": "https://yoursmartprint.com",
+  "printerUri": "ipp://192.168.1.50/ipp/print",
+  "printerKey": "ysp_prn_PASTE_THE_KEY_FROM_npm_run_printer_add_HERE",
+  "queue": "ysp"
+}

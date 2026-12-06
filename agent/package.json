@@ -1,0 +1,14 @@
+{
+  "name": "yoursmartprint-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs on the Raspberry Pi beside a printer: prints released jobs and reports the printer's state.",
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node src/agent.js",
+    "test": "node --test"
+  }
+}

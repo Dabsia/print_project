@@ -51,25 +51,25 @@ describe('job prices', () => {
       pagesPerCopy: 8,
       totalPages: 8,
       sheets: 8,
-      unitPriceKobo: 5000,
-      totalKobo: 40_000,
+      unitPriceKobo: 20_000,
+      totalKobo: 160_000,
     });
   });
 
   it('multiplies by copies', () => {
     const price = priceJob([{ pagesSelected: 10 }], { ...a4bw, copies: 3 });
-    expect(price).toMatchObject({ totalPages: 30, sheets: 30, totalKobo: 150_000 });
+    expect(price).toMatchObject({ totalPages: 30, sheets: 30, totalKobo: 600_000 });
   });
 
   it('charges more for colour and A3', () => {
-    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, colorMode: 'COLOR' }).unitPriceKobo).toBe(10_000);
-    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, paperSize: 'A3' }).unitPriceKobo).toBe(10_000);
-    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, colorMode: 'COLOR', paperSize: 'A3' }).unitPriceKobo).toBe(20_000);
-    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, paperSize: 'LETTER' }).unitPriceKobo).toBe(5000);
+    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, colorMode: 'COLOR' }).unitPriceKobo).toBe(30_000);
+    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, paperSize: 'A3' }).unitPriceKobo).toBe(40_000);
+    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, colorMode: 'COLOR', paperSize: 'A3' }).unitPriceKobo).toBe(60_000);
+    expect(priceJob([{ pagesSelected: 1 }], { ...a4bw, paperSize: 'LETTER' }).unitPriceKobo).toBe(20_000);
   });
 
   it('double-sided saves paper, not money; each document starts on a new sheet', () => {
     const price = priceJob([{ pagesSelected: 3 }, { pagesSelected: 1 }], { ...a4bw, doubleSided: true, copies: 2 });
-    expect(price).toMatchObject({ totalPages: 8, sheets: 6, totalKobo: 40_000 });
+    expect(price).toMatchObject({ totalPages: 8, sheets: 6, totalKobo: 160_000 });
   });
 });

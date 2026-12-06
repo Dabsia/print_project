@@ -11,6 +11,9 @@ import { authRouter } from '../modules/auth/authRoutes.js';
 import { AuthService } from '../modules/auth/authService.js';
 import { DocumentService } from '../modules/documents/documentService.js';
 import { documentsRouter } from '../modules/documents/documentsRoutes.js';
+import { AgentService } from '../modules/printers/agentService.js';
+import { agentRouter, printersRouter, terminalRouter } from '../modules/printers/printersRoutes.js';
+import { TerminalService } from '../modules/printers/terminalService.js';
 import { PrintJobService } from '../modules/printJobs/printJobService.js';
 import { printJobsRouter } from '../modules/printJobs/printJobsRoutes.js';
 import { usersRouter } from '../modules/users/usersRoutes.js';
@@ -68,6 +71,9 @@ export function buildFeatures(deps: FeatureDeps) {
     maxBalanceKobo: nairaToKobo(config.WALLET_MAX_BALANCE_NAIRA),
   });
 
+  const terminals = new TerminalService({ prisma, logger: deps.logger, secret: config.JWT_SECRET, appUrl: config.APP_URL });
+  const agent = new AgentService({ prisma, store: deps.store, logger: deps.logger });
+
   const routes: { path: string; router: Router }[] = [
     {
       path: '/auth',
@@ -101,7 +107,17 @@ export function buildFeatures(deps: FeatureDeps) {
       }),
     },
     { path: '/webhooks', router: webhooksRouter({ wallet }) },
+    { path: '/printers', router: printersRouter({ prisma, tokens, terminals }) },
+    {
+      path: '/terminal',
+      router: terminalRouter({
+        prisma,
+        terminals,
+        ...(deps.rateLimitStore ? { rateLimitStore: deps.rateLimitStore } : {}),
+      }),
+    },
+    { path: '/agent', router: agentRouter({ prisma, agent }) },
   ];
 
-  return { routes, auth, tokens, documents, jobs, wallet };
+  return { routes, auth, tokens, documents, jobs, wallet, terminals, agent };
 }

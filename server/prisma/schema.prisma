@@ -1,4 +1,4 @@
-// Models are added phase by phase (users in Phase 2, documents in Phase 3, print jobs in Phase 4, wallet in Phase 5, ...).
+// Models are added phase by phase (users in Phase 2, documents in Phase 3, print jobs in Phase 4, wallet in Phase 5, printers in Phase 6, ...).
 
 generator client {
   provider             = "prisma-client"
@@ -41,6 +41,7 @@ model User {
   wallet              Wallet?
   ledgerEntries       LedgerEntry[]
   payments            Payment[]
+  terminalSessions    TerminalSession[]
 }
 
 /// One signed-in device or browser. Revoking it signs that device out.
@@ -176,6 +177,17 @@ model PrintJob {
   paidAt         DateTime?
   /// Shown to the student once paid; entered at a printer to collect (Phase 6).
   collectionCode String?        @unique
+  /// The printer the student sent it to from the printer's screen. Set once, while QUEUED.
+  printerId      String?        @db.Uuid
+  printer        Printer?       @relation(fields: [printerId], references: [id], onDelete: SetNull)
+  /// When the student tapped Print at the printer.
+  releasedAt     DateTime?
+  /// When the printer's agent took the job and started printing it.
+  printStartedAt DateTime?
+  printedAt      DateTime?
+  failedAt       DateTime?
+  /// Why printing failed, in words the student can read.
+  failureReason  String?
 
   items         PrintJobItem[]
   ledgerEntries LedgerEntry[]
@@ -183,6 +195,7 @@ model PrintJob {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([status, expiresAt])
+  @@index([printerId, status])
 }
 
 /// A document in a print job. The document's details are copied in, so the
@@ -275,4 +288,64 @@ model Payment {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+/// A print station: a printer with a touchscreen and a small computer (the
+/// agent) beside it. The screen and the agent sign in with the printer's key.
+model Printer {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  /// Short name shown on the screen and in the app, e.g. LAG-014.
+  code            String      @unique
+  /// Where it is, e.g. "Unilag library, ground floor".
+  name            String
+  /// SHA-256 of the printer's key. The key itself is shown once, when the printer is added.
+  keyHash         String      @unique
+  supportsColor   Boolean     @default(true)
+  supportsDuplex  Boolean     @default(true)
+  paperSizes      PaperSize[] @default([A4])
+  /// A disabled printer's key stops working at once (e.g. if it's stolen).
+  enabled         Boolean     @default(true)
+  /// Last time the agent checked in. Older than a minute or so means offline.
+  lastSeenAt      DateTime?
+  /// What the printer itself reports: idle, processing or stopped.
+  state           String?
+  /// Problems the printer reports, e.g. media-jam, media-empty, toner-low.
+  stateReasons    String[]    @default([])
+  /// Wrong collection codes typed in a row. Too many locks the keypad for a while.
+  codeFailures    Int         @default(0)
+  codeLockedUntil DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  jobs     PrintJob[]
+  sessions TerminalSession[]
+}
+
+enum TerminalSignIn {
+  /// Scanned the QR code on the printer's screen with their phone.
+  QR
+  /// Typed a job's collection code on the printer's screen.
+  CODE
+}
+
+/// A student signed in at a printer's screen. Only one at a time per printer;
+/// it ends when they finish, sign out, or stop using the screen for a while.
+model TerminalSession {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  printerId      String         @db.Uuid
+  printer        Printer        @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  userId         String         @db.Uuid
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method         TerminalSignIn
+  /// Signed in with a collection code: only that job is shown.
+  jobId          String?        @db.Uuid
+  /// The QR code used, so the same code can't sign in twice.
+  qrNonce        String?        @unique
+  createdAt      DateTime       @default(now())
+  /// Pushed back each time the screen is used, and while their pages print.
+  expiresAt      DateTime
+  endedAt        DateTime?
+
+  @@index([printerId, endedAt])
+  @@index([userId, endedAt])
 }
